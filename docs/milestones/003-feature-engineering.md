@@ -5,6 +5,9 @@ Date: 2026-10-26
 
 Scope refined 2026-12-19: ADR-0012, общий каталог и объяснимый поиск по участкам.
 
+[Инструкция по реализации вычислителя и исследованию spaced streams](003-engine-and-patterns.md)
+раскрывает пункты 3 и 4 HANDOFF. Выполнение отмечается в TASKS и devlog.
+
 ## Согласованные требования к M3
 
 - Official total/component difficulty/pp, раздельные семейства и score context.
