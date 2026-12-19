@@ -18,6 +18,11 @@ uv run --locked osu-skill-lab inspect-intervals data/unpacked_osu_maps --recursi
 `inspect-circle-windows` находит участки, похожие на джампы, стримы и
 spaced streams, и возвращает таймкоды и измерения. [Разбор карт 6–7★ с рисунком](docs/experiments/2026-12-19-circle-windows.md).
 
+`inspect-gameplay` измеряет фактические интервалы и их отношения,
+знаковые повороты, head/tail spacing, слайдерные переходы и прохождение
+слайдеров через тот же .NET reference. Режим `--summary-only` выдаёт
+счётчики и распределения. [Контракт и команды](docs/architecture/gameplay-measurements.md).
+
 Новые upload и batch import сохраняют `difficulty_snapshots`: SR, aim,
 speed, flashlight, slider_factor, max_combo по закреплённому rosu-pp 4.0.1
 (upstream osu! от 2025-10-13). Версия и статус доступны через API; current

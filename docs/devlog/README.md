@@ -24,6 +24,7 @@
 - [2026-12-19 — Проверка контекста и интервалов](2026-12-19-timing-audit.md).
 - [2026-12-19 — Difficulty snapshots и effective geometry](2026-12-19-difficulty-and-geometry.md).
 - [2026-12-19 — Локальные окна, джампы на 260 BPM и сверка с голосами](2026-12-19-circle-windows.md).
+- [2026-12-20 — Игровые переходы, относительный ритм и слайдеры](2026-12-20-gameplay-measurements.md).
 
 ## Шаблон
 

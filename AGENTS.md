@@ -121,6 +121,12 @@ positions/radius. Строгий spaced-stream фильтр пропускает
 учитывать голоса на конкретной difficulty, отсутствие тега считать неизвестным.
 Разбор джампов 260 BPM и пропуска на Cry Thunder — в
 `docs/experiments/2026-12-19-circle-windows.md`.
+Уточнение владельца от 2026-12-20: сначала базовые локальные измерения,
+затем исследование критериев разделения джампов/стримов и актуальной PP.
+`inspect-gameplay` использует `gameplay-transitions/1` с отношениями
+последовательных интервалов, знаковыми углами и effective slider traversal.
+Geometric tail gap и official minimum jump time имеют разные контракты.
+См. `docs/architecture/gameplay-measurements.md`.
 Коллекции предназначены для обмена подборками; проверить формат и checksum
 для целевого клиента перед реализацией. См. docs/architecture/skill-analysis.md.
 
