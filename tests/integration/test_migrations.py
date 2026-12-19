@@ -41,6 +41,7 @@ def exercise_migrations(connection: Connection) -> None:
         "lab_rules",
         "lab_tags",
         "osu_beatmap_matches",
+        "performance_snapshots",
         "provider_budgets",
     ]
 

@@ -85,7 +85,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     visual.add_argument("--reference-dll", type=Path, required=True)
     visual.add_argument("--range-ms", nargs=2, type=float, metavar=("START", "END"))
     visual.add_argument("--summary-only", action="store_true", help="Omit per-head rows")
-    for command in (gameplay, segments, visual):
+    official = commands.add_parser(
+        "inspect-official", help="Official 2026 difficulty, optional strains and explicit score PP"
+    )
+    official.add_argument("source", type=Path)
+    official.add_argument("--reference-dll", type=Path, required=True)
+    official.add_argument("--dotnet", default="dotnet")
+    official.add_argument("--strains", action="store_true")
+    score = official.add_mutually_exclusive_group()
+    score.add_argument("--perfect-score", action="store_true")
+    score.add_argument("--score-json", type=Path)
+    official.add_argument(
+        "--store", action="store_true", help="Persist scalar snapshots in configured database"
+    )
+    for command in (gameplay, segments, visual, official):
         command.add_argument("--mods", default="NM", help="Comma-separated EZ, HD, HR, DT, HT")
         command.add_argument("--clock-rate", type=float)
     patterns = commands.add_parser(
@@ -101,11 +114,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     source = Path(args.source)
     playback = NOMOD
-    if args.command in {"inspect-visual", "inspect-segments", "inspect-gameplay"}:
+    if args.command in {
+        "inspect-visual",
+        "inspect-segments",
+        "inspect-gameplay",
+        "inspect-official",
+    }:
         try:
             playback = PlaybackContext.from_names(args.mods, args.clock_rate)
         except ValueError as exc:
             parser.error(str(exc))
+    if args.command == "inspect-official":
+        from osu_skill_lab.official_cli import inspect_official_command
+
+        return inspect_official_command(
+            source,
+            args.reference_dll,
+            args.dotnet,
+            playback,
+            args.strains,
+            args.perfect_score,
+            args.score_json,
+            args.store,
+        )
     if args.command == "inspect-visual":
         try:
             anchor_range = TimeRange(*args.range_ms) if args.range_ms is not None else None

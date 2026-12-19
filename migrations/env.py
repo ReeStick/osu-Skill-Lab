@@ -28,6 +28,7 @@ from osu_skill_lab.infrastructure.models import (  # noqa: F401
     BeatmapSource,
     OsuBeatmapMatch,
 )
+from osu_skill_lab.infrastructure.performance_models import PerformanceResult  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

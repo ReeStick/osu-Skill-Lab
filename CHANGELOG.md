@@ -6,6 +6,10 @@
 
 ### Added
 
+- `inspect-official` для official 2026.1204.0 с Reading, локальными object
+  strains и PP для заданного score context. Миграция 0008 и явное сохранение
+  новых difficulty/performance snapshots.
+
 - Gameplay/segment/visual v2 поддерживают EZ, HR, HD, DT, HT, постоянный
   clock rate, геометрический контекст путей слайдеров и decayed load state.
 

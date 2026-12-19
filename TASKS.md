@@ -42,12 +42,13 @@
   scheduled slider trace/tail overlaps, перенос decayed onset/movement state.
   Проверены 33 карты в четырёх модовых контекстах.
   [Devlog](docs/devlog/2026-12-20-playback-context.md).
+- [x] Official NuGet 2026.1204.0 / .NET 10, Reading, локальные object strains,
+  score-dependent lazer PP. Миграция 0008 и explicit `inspect-official --store`
+  сохраняют независимые difficulty/score snapshots вместе с историей 2025.
+  [Контракт](docs/architecture/current-engine.md).
 
 ### Предстоит
 
-- [ ] После расширения базиса вернуться к актуальному official Reading через
-  .NET 10 reference, локальным strains и отдельному score-dependent PP.
-  Расширение snapshot по ADR-0004 сохраняет исторические результаты.
 - [ ] Использовать новые измерения для исследования разделения джампов,
   стримов и других паттернов. Проверить таймкоды независимыми указаниями на
   фрагменты, линейные джампы, cutstreams и смешанные slider–circle

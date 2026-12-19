@@ -46,9 +46,10 @@ class DifficultyValues:
     star_rating: float
     aim_difficulty: float
     speed_difficulty: float
-    flashlight_difficulty: float
+    flashlight_difficulty: float | None
     slider_factor: float
     max_combo: int
+    reading_difficulty: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
