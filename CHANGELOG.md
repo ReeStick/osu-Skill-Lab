@@ -6,6 +6,9 @@
 
 ### Added
 
+- Gameplay/segment/visual v2 поддерживают EZ, HR, HD, DT, HT, постоянный
+  clock rate, геометрический контекст путей слайдеров и decayed load state.
+
 - Offline `inspect-segments` с локальными агрегатами, относительным ритмом
   и занятостью времени по произвольным диапазонам и окнам.
 - Offline `inspect-visual` и `inspect-segments --include-visual` для

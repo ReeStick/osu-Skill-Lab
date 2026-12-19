@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from math import isclose
 from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
@@ -25,6 +26,7 @@ from osu_skill_lab.analysis.geometry import (
     measure_effective_runs,
 )
 from osu_skill_lab.analysis.models import ParsedBeatmap
+from osu_skill_lab.analysis.playback import NOMOD, PlaybackContext
 from osu_skill_lab.analysis.time_range import TimeRange
 from osu_skill_lab.analysis.visual_context import (
     REFERENCE_SCHEMA as VISUAL_REFERENCE_SCHEMA,
@@ -51,6 +53,7 @@ def _reference_report(
     *,
     gameplay: bool = False,
     visual: bool = False,
+    playback: PlaybackContext = NOMOD,
 ) -> dict[str, object]:
     # Reuse the native envelope and decoding check before calling another decoder.
     difficulty = calculate_difficulty(data, beatmap)
@@ -62,6 +65,8 @@ def _reference_report(
             command.append("--gameplay")
         if visual:
             command.append("--visual")
+        if playback != NOMOD:
+            command.extend(["--mods", str(playback.mods), "--rate", str(playback.clock_rate)])
         proc = subprocess.run(
             command,
             input=data,
@@ -75,6 +80,9 @@ def _reference_report(
             or report["version"] != 20250306
             or report["upstream_revision"] != UPSTREAM_REVISION
             or report["package_version"] != PACKAGE_VERSION
+            or report["mods"] != playback.mods
+            or not isinstance(report["clock_rate"], (int, float))
+            or not isclose(report["clock_rate"], playback.clock_rate, abs_tol=1e-9)
         ):
             raise ReferenceGeometryError("reference_identity_mismatch")
         return report
@@ -109,9 +117,11 @@ def _decode_gameplay(
         raise ReferenceGeometryError("reference_gameplay_unavailable") from None
 
 
-def inspect_gameplay(data: bytes, beatmap: ParsedBeatmap, reference_dll: Path) -> GameplayReport:
+def inspect_gameplay(
+    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, playback: PlaybackContext = NOMOD
+) -> GameplayReport:
     objects, preprocessing = _decode_gameplay(
-        _reference_report(data, beatmap, reference_dll, gameplay=True)
+        _reference_report(data, beatmap, reference_dll, gameplay=True, playback=playback)
     )
     try:
         return measure_gameplay(
@@ -120,6 +130,7 @@ def inspect_gameplay(data: bytes, beatmap: ParsedBeatmap, reference_dll: Path) -
             preprocessing,
             upstream_revision=UPSTREAM_REVISION,
             package_version=PACKAGE_VERSION,
+            playback=playback,
         )
     except ValueError:
         raise ReferenceGeometryError("reference_gameplay_unavailable") from None
@@ -132,8 +143,11 @@ def inspect_segments(
     query: SegmentQuery,
     *,
     include_visual: bool = False,
+    playback: PlaybackContext = NOMOD,
 ) -> SegmentReport:
-    report = _reference_report(data, beatmap, reference_dll, gameplay=True, visual=include_visual)
+    report = _reference_report(
+        data, beatmap, reference_dll, gameplay=True, visual=include_visual, playback=playback
+    )
     objects, preprocessing = _decode_gameplay(report)
     return measure_segments(
         beatmap,
@@ -143,6 +157,7 @@ def inspect_segments(
         upstream_revision=UPSTREAM_REVISION,
         package_version=PACKAGE_VERSION,
         visual_objects=_decode_visual(report) if include_visual else None,
+        playback=playback,
     )
 
 
@@ -156,15 +171,22 @@ def _decode_visual(report: dict[str, object]) -> tuple[VisualObject, ...]:
 
 
 def inspect_visual(
-    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, anchor_range: TimeRange | None
+    data: bytes,
+    beatmap: ParsedBeatmap,
+    reference_dll: Path,
+    anchor_range: TimeRange | None,
+    playback: PlaybackContext = NOMOD,
 ) -> VisualReport:
-    objects = _decode_visual(_reference_report(data, beatmap, reference_dll, visual=True))
+    objects = _decode_visual(
+        _reference_report(data, beatmap, reference_dll, visual=True, playback=playback)
+    )
     return measure_visual_context(
         beatmap,
         objects,
         anchor_range,
         upstream_revision=UPSTREAM_REVISION,
         package_version=PACKAGE_VERSION,
+        playback=playback,
     )
 
 

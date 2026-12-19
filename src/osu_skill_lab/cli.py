@@ -17,6 +17,7 @@ from osu_skill_lab.analysis.patterns import (
     inspect_intervals,
     inspect_patterns,
 )
+from osu_skill_lab.analysis.playback import NOMOD, PlaybackContext
 from osu_skill_lab.analysis.summary import summarize_beatmap
 from osu_skill_lab.analysis.time_range import TimeRange
 from osu_skill_lab.infrastructure.osz import ArchiveError, extract_osz
@@ -72,6 +73,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     segments.add_argument("--range-ms", nargs=2, type=float, metavar=("START", "END"))
     segments.add_argument("--window-ms", type=float)
     segments.add_argument("--step-ms", type=float)
+    segments.add_argument("--load-half-life-ms", type=float, default=1000.0)
     segments.add_argument(
         "--include-visual", action="store_true", help="Include head visibility summaries"
     )
@@ -83,6 +85,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     visual.add_argument("--reference-dll", type=Path, required=True)
     visual.add_argument("--range-ms", nargs=2, type=float, metavar=("START", "END"))
     visual.add_argument("--summary-only", action="store_true", help="Omit per-head rows")
+    for command in (gameplay, segments, visual):
+        command.add_argument("--mods", default="NM", help="Comma-separated EZ, HD, HR, DT, HT")
+        command.add_argument("--clock-rate", type=float)
     patterns = commands.add_parser(
         "inspect-patterns", help="Legacy 1/4 beat filter (red BPM), no skill classification"
     )
@@ -95,6 +100,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     patterns.add_argument("--max-spacing-px", type=float)
     args = parser.parse_args(argv)
     source = Path(args.source)
+    playback = NOMOD
+    if args.command in {"inspect-visual", "inspect-segments", "inspect-gameplay"}:
+        try:
+            playback = PlaybackContext.from_names(args.mods, args.clock_rate)
+        except ValueError as exc:
+            parser.error(str(exc))
     if args.command == "inspect-visual":
         try:
             anchor_range = TimeRange(*args.range_ms) if args.range_ms is not None else None
@@ -107,6 +118,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             visual=True,
             anchor_range=anchor_range,
             summary_only=args.summary_only,
+            playback=playback,
         )
     if args.command == "inspect-segments":
         try:
@@ -114,6 +126,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 TimeRange(*args.range_ms) if args.range_ms is not None else None,
                 args.window_ms,
                 args.step_ms,
+                args.load_half_life_ms,
             )
         except ValueError as exc:
             segments.error(str(exc))
@@ -123,6 +136,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reference_dll=args.reference_dll,
             segment_query=segment_query,
             segment_visual=args.include_visual,
+            playback=playback,
         )
     if args.command == "inspect-gameplay":
         return _inspect_osu(
@@ -131,6 +145,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reference_dll=args.reference_dll,
             gameplay=True,
             summary_only=args.summary_only,
+            playback=playback,
         )
     if args.command == "inspect-circle-windows":
         return _inspect_osu(source, recursive=args.recursive, reference_dll=args.reference_dll)
@@ -222,6 +237,7 @@ def _inspect_osu(
     segment_visual: bool = False,
     visual: bool = False,
     anchor_range: TimeRange | None = None,
+    playback: PlaybackContext = NOMOD,
 ) -> int:
     try:
         if source.is_dir():
@@ -254,7 +270,9 @@ def _inspect_osu(
             if visual and reference_dll is not None:
                 from osu_skill_lab.infrastructure.reference_geometry import inspect_visual
 
-                report = asdict(inspect_visual(data, beatmap, reference_dll, anchor_range))
+                report = asdict(
+                    inspect_visual(data, beatmap, reference_dll, anchor_range, playback)
+                )
                 if summary_only:
                     del report["heads"]
             elif segment_query is not None and reference_dll is not None:
@@ -267,12 +285,13 @@ def _inspect_osu(
                         reference_dll,
                         segment_query,
                         include_visual=segment_visual,
+                        playback=playback,
                     )
                 )
             elif gameplay and reference_dll is not None:
                 from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
 
-                gameplay_report = inspect_gameplay(data, beatmap, reference_dll)
+                gameplay_report = inspect_gameplay(data, beatmap, reference_dll, playback)
                 if summary_only:
                     report = {
                         field.name: getattr(gameplay_report, field.name)

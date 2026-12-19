@@ -125,7 +125,7 @@ def test_visual_cli_spinners_and_summary(
     args = ["inspect-visual", str(path), "--reference-dll", str(reference_dll)]
     assert main(args) == 0
     full = json.loads(capsys.readouterr().out)
-    assert full["algorithm_version"] == "visual-head-context/1"
+    assert full["algorithm_version"] == "visual-head-context/2"
     assert full["total_map_objects"] == 3 and full["total_map_heads"] == 2
     assert full["heads"][0]["visible_other_heads"] == 0
     assert main([*args, "--summary-only"]) == 0

@@ -3,6 +3,13 @@
 Status: offline research implementation
 Date: 2026-12-20
 
+Расширение 2026-12-20: `gameplay-transitions/2` и `official-gameplay/2`
+поддерживают совместимые EZ/HR/HD/DT/HT и постоянный clock rate. Поля
+start/end и object indices остаются в системе файла, onset/tail gap,
+span duration и lazy travel time выражены в игровых мс. Reference
+подтверждает mods/rate, геометрия применяется через официальный playable
+beatmap. [Описание v2](local-segments.md).
+
 ## Назначение
 
 `inspect-gameplay` выдаёт типизированные измерения для переходов между

@@ -13,9 +13,10 @@ from osu_skill_lab.analysis.geometry import (
     validate_effective_objects,
 )
 from osu_skill_lab.analysis.models import ParsedBeatmap, Slider, Spinner
+from osu_skill_lab.analysis.playback import NOMOD, PlaybackContext
 
-VERSION = "gameplay-transitions/1"
-REFERENCE_SCHEMA = "official-gameplay/1"
+VERSION = "gameplay-transitions/2"
+REFERENCE_SCHEMA = "official-gameplay/2"
 ObjectKind = Literal["circle", "slider", "spinner"]
 
 
@@ -144,6 +145,7 @@ def _validate_gameplay(
     beatmap: ParsedBeatmap,
     effective: tuple[GameplayObject, ...],
     preprocessing: tuple[EngineMovement, ...],
+    rate: float,
 ) -> None:
     validate_effective_objects(beatmap, effective)
     if len(preprocessing) != max(0, len(effective) - 1):
@@ -180,7 +182,12 @@ def _validate_gameplay(
     ):
         if (
             engine.target_index != i
-            or engine.delta_time_ms != right.time_ms - left.time_ms
+            or not isclose(
+                engine.delta_time_ms,
+                (right.time_ms - left.time_ms) / rate,
+                rel_tol=1e-10,
+                abs_tol=1e-9,
+            )
             or engine.adjusted_delta_time_ms != max(25, engine.delta_time_ms)
         ):
             raise ValueError("Reference transition identity mismatch")
@@ -245,14 +252,14 @@ def distribution(values: Sequence[float | None]) -> Distribution:
 
 
 def _measure_transitions(
-    effective: tuple[GameplayObject, ...], preprocessing: tuple[EngineMovement, ...]
+    effective: tuple[GameplayObject, ...], preprocessing: tuple[EngineMovement, ...], rate: float
 ) -> tuple[Transition, ...]:
     transitions: list[Transition] = []
     previous_interval: float | None = None
     previous_circle_spacing: float | None = None
     for i, (left, right) in enumerate(pairwise(effective), start=1):
-        interval = right.time_ms - left.time_ms
-        gap = right.time_ms - left.end_time_ms
+        interval = (right.time_ms - left.time_ms) / rate
+        gap = (right.time_ms - left.end_time_ms) / rate
         has_targets = left.kind != "spinner" and right.kind != "spinner"
         rhythm = interval if has_targets and interval > 0 else None
         head_spacing = (
@@ -294,7 +301,7 @@ def _measure_transitions(
 
 
 def _measure_sliders(
-    effective: tuple[GameplayObject, ...], preprocessing: tuple[EngineMovement, ...]
+    effective: tuple[GameplayObject, ...], preprocessing: tuple[EngineMovement, ...], rate: float
 ) -> tuple[SliderTraversal, ...]:
     sliders: list[SliderTraversal] = []
     for i, obj in enumerate(effective):
@@ -302,7 +309,7 @@ def _measure_sliders(
             continue
         path_length = obj.slider.path_distance_px / obj.radius
         traversal_length = path_length * obj.slider.span_count
-        duration = obj.end_time_ms - obj.time_ms
+        duration = (obj.end_time_ms - obj.time_ms) / rate
         engine = preprocessing[i - 1] if i > 0 else None
         sliders.append(
             SliderTraversal(
@@ -310,7 +317,7 @@ def _measure_sliders(
                 start_ms=obj.time_ms,
                 end_ms=obj.end_time_ms,
                 span_count=obj.slider.span_count,
-                span_duration_ms=obj.slider.span_duration_ms,
+                span_duration_ms=obj.slider.span_duration_ms / rate,
                 path_length_radii=path_length,
                 traversal_length_radii=traversal_length,
                 traversal_velocity_radii_per_second=(
@@ -400,10 +407,11 @@ def measure_gameplay(
     *,
     upstream_revision: str,
     package_version: str,
+    playback: PlaybackContext = NOMOD,
 ) -> GameplayReport:
-    _validate_gameplay(beatmap, effective, preprocessing)
-    transitions = _measure_transitions(effective, preprocessing)
-    sliders = _measure_sliders(effective, preprocessing)
+    _validate_gameplay(beatmap, effective, preprocessing, playback.clock_rate)
+    transitions = _measure_transitions(effective, preprocessing, playback.clock_rate)
+    sliders = _measure_sliders(effective, preprocessing, playback.clock_rate)
     summary = summarize_gameplay(effective, transitions, sliders)
     return GameplayReport(
         beatmap.source_sha256,
@@ -412,8 +420,8 @@ def measure_gameplay(
         REFERENCE_SCHEMA,
         upstream_revision,
         package_version,
-        0,
-        1.0,
+        playback.mods,
+        playback.clock_rate,
         summary,
         transitions,
         sliders,

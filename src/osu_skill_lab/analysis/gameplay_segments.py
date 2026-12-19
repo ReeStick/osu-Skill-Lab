@@ -17,6 +17,7 @@ from osu_skill_lab.analysis.gameplay import (
     summarize_gameplay,
 )
 from osu_skill_lab.analysis.models import ParsedBeatmap
+from osu_skill_lab.analysis.playback import NOMOD, PlaybackContext
 from osu_skill_lab.analysis.time_range import TimeRange
 from osu_skill_lab.analysis.visual_context import (
     VisualObject,
@@ -25,7 +26,7 @@ from osu_skill_lab.analysis.visual_context import (
     summarize_visual,
 )
 
-VERSION = "gameplay-segments/1"
+VERSION = "gameplay-segments/2"
 MAX_WINDOWS = 10_000
 
 
@@ -34,6 +35,7 @@ class SegmentQuery:
     time_range: TimeRange | None = None
     window_ms: float | None = None
     step_ms: float | None = None
+    load_half_life_ms: float = 1000.0
 
     def __post_init__(self) -> None:
         for value in (self.window_ms, self.step_ms):
@@ -41,11 +43,57 @@ class SegmentQuery:
                 raise ValueError("Window and step must be at least one millisecond")
         if self.step_ms is not None and self.window_ms is None:
             raise ValueError("A step requires a window")
+        if not isfinite(self.load_half_life_ms) or self.load_half_life_ms < 1:
+            raise ValueError("Load half-life must be at least one gameplay millisecond")
+
+
+@dataclass(frozen=True, slots=True)
+class LoadState:
+    onset_mass: float
+    movement_mass_radii: float
+
+
+class _LoadHistory:
+    """Exponentially decayed count and geometric movement impulses."""
+
+    def __init__(
+        self, objects: tuple[GameplayObject, ...], report: GameplayReport, half_life_file_ms: float
+    ) -> None:
+        self.half_life_file_ms = half_life_file_ms
+        self.times = [obj.time_ms for obj in objects]
+        self.states: list[LoadState] = []
+        state = LoadState(0.0, 0.0)
+        previous = objects[0].time_ms if objects else 0
+        for i, obj in enumerate(objects):
+            state = self._decay(state, obj.time_ms - previous)
+            transition = report.transitions[i - 1] if i > 0 else None
+            movement = (
+                transition.tail_spacing_radii
+                if transition is not None and transition.tail_gap_ms > 0
+                else None
+            )
+            state = LoadState(
+                state.onset_mass + (obj.kind != "spinner"),
+                state.movement_mass_radii + (movement or 0),
+            )
+            self.states.append(state)
+            previous = obj.time_ms
+
+    def _decay(self, state: LoadState, elapsed_file_ms: float) -> LoadState:
+        factor = 2 ** (-elapsed_file_ms / self.half_life_file_ms)
+        return LoadState(state.onset_mass * factor, state.movement_mass_radii * factor)
+
+    def before(self, time_ms: float) -> LoadState:
+        i = bisect_left(self.times, time_ms) - 1
+        if i < 0:
+            return LoadState(0.0, 0.0)
+        return self._decay(self.states[i], time_ms - self.times[i])
 
 
 @dataclass(frozen=True, slots=True)
 class GameplaySegment:
     time_range: TimeRange
+    duration_gameplay_ms: float
     partial_window: bool
     first_object_index: int | None
     last_object_index: int | None
@@ -61,6 +109,10 @@ class GameplaySegment:
     occupied_ms: float
     object_free_gaps_ms: Distribution
     visual_summary: VisualSummary | None
+    load_before_start: LoadState
+    load_before_end: LoadState
+    peak_onset_mass: float
+    peak_movement_mass_radii: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +132,7 @@ class SegmentReport:
     visual_algorithm_version: str | None
     visual_reference_schema: str | None
     visual_pair_checks: int | None
+    visual_trace_segment_checks: int | None
     segments: tuple[GameplaySegment, ...]
 
 
@@ -176,6 +229,7 @@ def measure_segments(
     upstream_revision: str,
     package_version: str,
     visual_objects: tuple[VisualObject, ...] | None = None,
+    playback: PlaybackContext = NOMOD,
 ) -> SegmentReport:
     report = measure_gameplay(
         beatmap,
@@ -183,6 +237,7 @@ def measure_segments(
         preprocessing,
         upstream_revision=upstream_revision,
         package_version=package_version,
+        playback=playback,
     )
     bounds = query.time_range
     if bounds is None and effective:
@@ -202,6 +257,7 @@ def measure_segments(
             bounds,
             upstream_revision=upstream_revision,
             package_version=package_version,
+            playback=playback,
         )
     visual_times = [h.time_ms for h in visual.heads] if visual is not None else []
     segments: list[GameplaySegment] = []
@@ -211,6 +267,8 @@ def measure_segments(
         occupied = _TimeUnion(effective)
         slider_occupied = _TimeUnion(o for o in effective if o.kind == "slider")
         spinner_occupied = _TimeUnion(o for o in effective if o.kind == "spinner")
+        rate = playback.clock_rate
+        load = _LoadHistory(effective, report, query.load_half_life_ms * rate)
         for window in _window_ranges(bounds, query):
             first = bisect_left(head_times, window.start_ms)
             last = bisect_left(head_times, window.end_ms)
@@ -235,9 +293,13 @@ def measure_segments(
                 if median_interval is not None
                 else []
             )
+            load_start = load.before(window.start_ms)
+            load_end = load.before(window.end_ms)
+            local_states = load.states[first:last]
             segments.append(
                 GameplaySegment(
                     time_range=window,
+                    duration_gameplay_ms=window.duration_ms / rate,
                     partial_window=(
                         query.window_ms is not None
                         and window.end_ms < window.start_ms + query.window_ms
@@ -247,7 +309,10 @@ def measure_segments(
                     summary=summary,
                     complete_sliders=len(sliders),
                     target_onsets_per_second=(
-                        1000 * (summary.total_circles + summary.total_sliders) / window.duration_ms
+                        1000
+                        * rate
+                        * (summary.total_circles + summary.total_sliders)
+                        / window.duration_ms
                     ),
                     intervals_relative_to_median=relative_intervals,
                     head_distance_sum_radii=sum(t.head_spacing_radii or 0 for t in transitions),
@@ -255,10 +320,10 @@ def measure_segments(
                     complete_slider_distance_sum_radii=sum(
                         s.traversal_length_radii for s in sliders
                     ),
-                    slider_occupied_ms=slider_occupied.occupied_ms(window),
-                    spinner_occupied_ms=spinner_occupied.occupied_ms(window),
-                    occupied_ms=occupied.occupied_ms(window),
-                    object_free_gaps_ms=distribution(occupied.gaps(window)),
+                    slider_occupied_ms=slider_occupied.occupied_ms(window) / rate,
+                    spinner_occupied_ms=spinner_occupied.occupied_ms(window) / rate,
+                    occupied_ms=occupied.occupied_ms(window) / rate,
+                    object_free_gaps_ms=distribution([g / rate for g in occupied.gaps(window)]),
                     visual_summary=(
                         summarize_visual(
                             visual.heads[
@@ -269,6 +334,17 @@ def measure_segments(
                         )
                         if visual is not None
                         else None
+                    ),
+                    load_before_start=load_start,
+                    load_before_end=load_end,
+                    peak_onset_mass=max(
+                        [load_start.onset_mass, *(s.onset_mass for s in local_states)]
+                    ),
+                    peak_movement_mass_radii=max(
+                        [
+                            load_start.movement_mass_radii,
+                            *(s.movement_mass_radii for s in local_states),
+                        ]
                     ),
                 )
             )
@@ -288,5 +364,6 @@ def measure_segments(
         visual_algorithm_version=visual.algorithm_version if visual is not None else None,
         visual_reference_schema=visual.reference_schema if visual is not None else None,
         visual_pair_checks=visual.pair_checks if visual is not None else None,
+        visual_trace_segment_checks=visual.trace_segment_checks if visual is not None else None,
         segments=tuple(segments),
     )

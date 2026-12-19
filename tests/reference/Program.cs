@@ -1,17 +1,22 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Globalization;
 using osu.Framework.Audio.Track;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
+using osu.Game.Beatmaps.Legacy;
 using osu.Game.IO;
 using osu.Game.Rulesets;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Difficulty;
 using osu.Game.Rulesets.Osu.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Skinning;
+using osu.Game.Utils;
+using osuTK;
 
 // Research-only command, using the official ruleset NuGet package.
 // Input is one .osu in stdin, output is one JSON object. No media is loaded.
@@ -28,13 +33,21 @@ var ruleset = new OsuRuleset();
 beatmap.BeatmapInfo.Ruleset = ruleset.RulesetInfo;
 var working = new LocalBeatmap(beatmap);
 var calculator = new ReferenceCalculator(ruleset.RulesetInfo, working);
-var attrs = (OsuDifficultyAttributes)calculator.Calculate();
-var playable = working.GetPlayableBeatmap(ruleset.RulesetInfo);
+int mask = int.Parse(argument("--mods", "0"), CultureInfo.InvariantCulture);
+double requestedRate = double.Parse(argument("--rate", "1"), CultureInfo.InvariantCulture);
+var mods = ruleset.ConvertFromLegacyMods((LegacyMods)mask).ToArray();
+foreach (var mod in mods.OfType<ModRateAdjust>())
+    mod.SpeedChange.Value = requestedRate;
+double rate = ModUtils.CalculateRateWithMods(mods);
+if (Math.Abs(rate - requestedRate) > 1e-9)
+    throw new ArgumentException("Clock rate mismatch");
+var attrs = (OsuDifficultyAttributes)calculator.Calculate(mods);
+var playable = working.GetPlayableBeatmap(ruleset.RulesetInfo, mods);
 var hits = playable.HitObjects.Cast<OsuHitObject>().ToArray();
 bool includeGameplay = args.Contains("--gameplay");
 bool includeVisual = args.Contains("--visual");
 var difficultyObjects = includeGameplay
-    ? calculator.Preprocess(playable).ToArray()
+    ? calculator.Preprocess(playable, rate).ToArray()
     : Array.Empty<OsuDifficultyHitObject>();
 
 Console.WriteLine(JsonSerializer.Serialize(new {
@@ -48,8 +61,10 @@ Console.WriteLine(JsonSerializer.Serialize(new {
     flashlight = attrs.FlashlightDifficulty,
     slider_factor = attrs.SliderFactor,
     max_combo = attrs.MaxCombo,
-    gameplay_schema = includeGameplay ? "official-gameplay/1" : null,
-    visual_schema = includeVisual ? "official-visual/1" : null,
+    mods = mask,
+    clock_rate = rate,
+    gameplay_schema = includeGameplay ? "official-gameplay/2" : null,
+    visual_schema = includeVisual ? "official-visual/2" : null,
     geometry = hits.Select(hit => new {
         kind = hit is HitCircle ? "circle" : hit is Slider ? "slider" : "spinner",
         time_ms = hit.StartTime,
@@ -57,6 +72,8 @@ Console.WriteLine(JsonSerializer.Serialize(new {
         radius = hit.Radius, stack_height = hit.StackHeight,
         preempt_ms = includeVisual ? hit.TimePreempt : (double?)null,
         fade_in_ms = includeVisual ? hit.TimeFadeIn : (double?)null,
+        slider_end_ms = includeVisual && hit is Slider visualSlider ? visualSlider.EndTime : (double?)null,
+        slider_path = includeVisual && hit is Slider pathSlider ? sliderPath(pathSlider) : null,
         end_x = hit.StackedEndPosition.X, end_y = hit.StackedEndPosition.Y,
         end_time_ms = includeGameplay ? hit switch {
             Slider slider => slider.EndTime,
@@ -82,18 +99,33 @@ Console.WriteLine(JsonSerializer.Serialize(new {
             minimum_jump_time_ms = movement ? (double?)obj.MinimumJumpTime : null,
             angle_rad = obj.Angle,
             lazy_travel_distance_r50 = slider ? (double?)obj.LazyTravelDistance : null,
-            lazy_travel_time_ms = slider ? (double?)obj.LazyTravelTime : null,
+            lazy_travel_time_ms = slider ? (double?)obj.LazyTravelTime / rate : null,
             travel_distance_r50 = slider ? (double?)obj.TravelDistance : null,
             travel_time_ms = slider ? (double?)obj.TravelTime : null
         };
     })
 }));
 
+string argument(string name, string fallback)
+{
+    int index = Array.IndexOf(args, name);
+    return index < 0 ? fallback : args[index + 1];
+}
+
+static double[][] sliderPath(Slider slider)
+{
+    var vertices = new List<Vector2>();
+    slider.Path.GetPathToProgress(vertices, 0, 1);
+    return vertices.Select(v => new double[] {
+        v.X + slider.StackedPosition.X, v.Y + slider.StackedPosition.Y
+    }).ToArray();
+}
+
 // Expose the upstream protected method without reproducing its construction logic.
 class ReferenceCalculator(IRulesetInfo ruleset, IWorkingBeatmap beatmap) : OsuDifficultyCalculator(ruleset, beatmap)
 {
-    public IEnumerable<OsuDifficultyHitObject> Preprocess(IBeatmap beatmap)
-        => CreateDifficultyHitObjects(beatmap, 1).Cast<OsuDifficultyHitObject>();
+    public IEnumerable<OsuDifficultyHitObject> Preprocess(IBeatmap beatmap, double rate)
+        => CreateDifficultyHitObjects(beatmap, rate).Cast<OsuDifficultyHitObject>();
 }
 
 class LocalBeatmap(Beatmap beatmap) : WorkingBeatmap(beatmap.BeatmapInfo, null)

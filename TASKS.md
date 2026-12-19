@@ -38,12 +38,13 @@
   `inspect-visual`: effective preempt/fade, плотность видимых голов и площадь
   наложения. Visual summaries доступны также в тех же сегментах. Проверены
   33 локальных и 10 публичных карт. [Отчёт](docs/experiments/2026-12-20-local-segments.md).
+- [x] Gameplay, segment и visual v2: EZ/HR/HD/DT/HT, постоянный clock rate,
+  scheduled slider trace/tail overlaps, перенос decayed onset/movement state.
+  Проверены 33 карты в четырёх модовых контекстах.
+  [Devlog](docs/devlog/2026-12-20-playback-context.md).
 
 ### Предстоит
 
-- [ ] Проверить mods/rate для gameplay, segment и visual provider.
-  Дополнить визуальный контекст телами/хвостами слайдеров, затем исследовать
-  локальную нагрузку с учётом последовательности участков и состояния.
 - [ ] После расширения базиса вернуться к актуальному official Reading через
   .NET 10 reference, локальным strains и отдельному score-dependent PP.
   Расширение snapshot по ADR-0004 сохраняет исторические результаты.

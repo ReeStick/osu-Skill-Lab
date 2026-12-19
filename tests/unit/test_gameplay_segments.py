@@ -159,7 +159,7 @@ def test_segments_cli_single_range(
         == 0
     )
     report = json.loads(capsys.readouterr().out)
-    assert report["algorithm_version"] == "gameplay-segments/1"
+    assert report["algorithm_version"] == "gameplay-segments/2"
     assert report["segments"][0]["summary"]["total_objects"] == 2
     assert report["segments"][0]["summary"]["onset_interval_ratios"]["count"] == 0
 
@@ -169,7 +169,7 @@ def test_combined_segment_visual_context_uses_same_anchors(reference_dll: Path) 
     beatmap = parse_osu(data)
     query = SegmentQuery(TimeRange(1000, 1500), window_ms=250)
     report = inspect_segments(data, beatmap, reference_dll, query, include_visual=True)
-    assert report.visual_algorithm_version == "visual-head-context/1"
+    assert report.visual_algorithm_version == "visual-head-context/2"
     assert report.visual_pair_checks is not None
     for segment in report.segments:
         assert segment.visual_summary is not None

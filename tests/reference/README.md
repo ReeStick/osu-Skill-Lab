@@ -22,6 +22,8 @@ $env:OSU_REFERENCE_DLL = $dll
 в difficulty-expected.json сохранены SHA, calculator version и scalars.
 Массив effective positions нужен только для исследовательского CLI.
 Флаг `--gameplay` у .NET helper включает расширенные geometry/preprocessing
-с идентификатором `official-gameplay/1`. Python CLI вызывает его автоматически.
+с идентификатором `official-gameplay/2`. Python CLI вызывает его автоматически.
 Флаг `--visual` включает effective preempt/fade и schema
-`official-visual/1`. При combined segments оба флага передаются одному helper.
+`official-visual/2`. При combined segments оба флага передаются одному helper.
+Для трёх команд gameplay/segments/visual доступны `--mods HR,DT`,
+`--clock-rate 1.35`. CLI проверяет и передаёт контекст reference.

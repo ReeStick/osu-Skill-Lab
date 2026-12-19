@@ -184,7 +184,7 @@ def test_gameplay_cli_summary_and_empty_map(
     args = ["inspect-gameplay", str(source), "--reference-dll", str(reference_dll)]
     assert main(args) == 0
     full = json.loads(capsys.readouterr().out)
-    assert full["algorithm_version"] == "gameplay-transitions/1"
+    assert full["algorithm_version"] == "gameplay-transitions/2"
     assert len(full["transitions"]) == 3
     assert main([*args, "--summary-only"]) == 0
     summary = json.loads(capsys.readouterr().out)
