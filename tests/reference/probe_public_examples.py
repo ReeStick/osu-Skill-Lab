@@ -20,6 +20,7 @@ from osu_skill_lab.infrastructure.reference_geometry import (
     UPSTREAM_REVISION,
     ReferenceGeometryError,
     decode_reference_geometry,
+    inspect_gameplay,
     inspect_geometry,
 )
 
@@ -92,7 +93,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("manifest", type=Path)
     parser.add_argument("reference_dll", type=Path)
-    parser.add_argument("--circle-windows", action="store_true", help="Compare local window rules")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--circle-windows", action="store_true", help="Compare local window rules")
+    mode.add_argument(
+        "--gameplay", action="store_true", help="Measure relative rhythm and traversal"
+    )
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     # These probes are fixed before inspecting the evaluation groups.
@@ -115,7 +120,15 @@ def main() -> None:
                 diff = calculate_difficulty(source, beatmap)
                 if diff.values is None:
                     raise ValueError(diff.error_code)
-                if args.circle_windows:
+                if args.gameplay:
+                    gameplay = inspect_gameplay(source, beatmap, args.reference_dll)
+                    row.update(
+                        sr=diff.values.star_rating,
+                        version=gameplay.algorithm_version,
+                        sha256=gameplay.source_sha256,
+                        summary=asdict(gameplay.summary),
+                    )
+                elif args.circle_windows:
                     row.update(sr=diff.values.star_rating)
                     row.update(
                         window_comparison(

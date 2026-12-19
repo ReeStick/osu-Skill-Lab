@@ -86,13 +86,12 @@ class GeometryReport:
     runs: tuple[GeometryRun, ...]
 
 
-def effective_circle_runs(
+def validate_effective_objects(
     beatmap: ParsedBeatmap,
-    effective: tuple[EffectiveObject, ...],
-) -> Iterator[list[EffectiveObject]]:
+    effective: Sequence[EffectiveObject],
+) -> None:
     if len(beatmap.hit_objects) != len(effective):
         raise ValueError("Effective object count differs from the selective parser")
-    positions: dict[int, EffectiveObject] = {}
     for raw, obj in zip(beatmap.hit_objects, effective, strict=True):
         expected = (
             "circle"
@@ -108,7 +107,14 @@ def effective_circle_runs(
             or obj.radius <= 0
         ):
             raise ValueError("Effective object ordering or geometry mismatch")
-        positions[id(raw)] = obj
+
+
+def effective_circle_runs(
+    beatmap: ParsedBeatmap,
+    effective: tuple[EffectiveObject, ...],
+) -> Iterator[list[EffectiveObject]]:
+    validate_effective_objects(beatmap, effective)
+    positions = {id(raw): obj for raw, obj in zip(beatmap.hit_objects, effective, strict=True)}
     for raw_run in regular_circle_runs(beatmap):
         yield [positions[id(circle)] for circle in raw_run]
 
@@ -117,11 +123,20 @@ def spacing_and_turns(points: Sequence[EffectiveObject]) -> tuple[list[float], l
     vectors = [(b.x - a.x, b.y - a.y) for a, b in pairwise(points)]
     spacing = [hypot(dx, dy) / a.radius for (dx, dy), a in zip(vectors, points[:-1], strict=True)]
     turns = [
-        atan2(abs(ax * by - ay * bx), ax * bx + ay * by)
-        for (ax, ay), (bx, by) in pairwise(vectors)
-        if (ax or ay) and (bx or by)
+        abs(turn) for a, b in pairwise(vectors) if (turn := signed_turn_radians(a, b)) is not None
     ]
     return spacing, turns
+
+
+def signed_turn_radians(a: tuple[float, float], b: tuple[float, float]) -> float | None:
+    ax, ay = a
+    bx, by = b
+    if not (ax or ay) or not (bx or by):
+        return None
+    cross = ax * by - ay * bx
+    dot = ax * bx + ay * by
+    # Canonicalize exact reversals: they have no clockwise/counterclockwise distinction.
+    return atan2(0.0 if cross == 0 else cross, dot)
 
 
 def measure_effective_runs(

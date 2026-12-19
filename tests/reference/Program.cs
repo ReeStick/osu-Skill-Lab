@@ -6,8 +6,10 @@ using osu.Framework.Logging;
 using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
+using osu.Game.Rulesets;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Osu.Difficulty;
+using osu.Game.Rulesets.Osu.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Osu.Objects;
 using osu.Game.Skinning;
 
@@ -25,9 +27,15 @@ if (beatmap.BeatmapInfo.Ruleset.OnlineID != 0)
 var ruleset = new OsuRuleset();
 beatmap.BeatmapInfo.Ruleset = ruleset.RulesetInfo;
 var working = new LocalBeatmap(beatmap);
-var calculator = ruleset.CreateDifficultyCalculator(working);
+var calculator = new ReferenceCalculator(ruleset.RulesetInfo, working);
 var attrs = (OsuDifficultyAttributes)calculator.Calculate();
 var playable = working.GetPlayableBeatmap(ruleset.RulesetInfo);
+var hits = playable.HitObjects.Cast<OsuHitObject>().ToArray();
+bool includeGameplay = args.Contains("--gameplay");
+var difficultyObjects = includeGameplay
+    ? calculator.Preprocess(playable).ToArray()
+    : Array.Empty<OsuDifficultyHitObject>();
+
 Console.WriteLine(JsonSerializer.Serialize(new {
     sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
     version = calculator.Version,
@@ -39,14 +47,50 @@ Console.WriteLine(JsonSerializer.Serialize(new {
     flashlight = attrs.FlashlightDifficulty,
     slider_factor = attrs.SliderFactor,
     max_combo = attrs.MaxCombo,
-    geometry = playable.HitObjects.Cast<OsuHitObject>().Select(hit => new {
+    gameplay_schema = includeGameplay ? "official-gameplay/1" : null,
+    geometry = hits.Select(hit => new {
         kind = hit is HitCircle ? "circle" : hit is Slider ? "slider" : "spinner",
         time_ms = hit.StartTime,
         x = hit.StackedPosition.X, y = hit.StackedPosition.Y,
         radius = hit.Radius, stack_height = hit.StackHeight,
-        end_x = hit.StackedEndPosition.X, end_y = hit.StackedEndPosition.Y
+        end_x = hit.StackedEndPosition.X, end_y = hit.StackedEndPosition.Y,
+        end_time_ms = includeGameplay ? hit switch {
+            Slider slider => slider.EndTime,
+            Spinner spinner => spinner.EndTime,
+            _ => hit.StartTime
+        } : (double?)null,
+        slider = includeGameplay && hit is Slider s ? new {
+            span_count = s.RepeatCount + 1,
+            span_duration_ms = s.SpanDuration,
+            path_distance_px = s.Path.Distance
+        } : null,
+    }),
+    preprocessing = difficultyObjects.Select((obj, index) => {
+        int target = index + 1;
+        bool movement = hits[target] is not Spinner && hits[target - 1] is not Spinner;
+        bool slider = hits[target] is Slider;
+        return new {
+            target_index = target,
+            delta_time_ms = obj.DeltaTime,
+            adjusted_delta_time_ms = obj.AdjustedDeltaTime,
+            lazy_jump_distance_r50 = movement ? (double?)obj.LazyJumpDistance : null,
+            minimum_jump_distance_r50 = movement ? (double?)obj.MinimumJumpDistance : null,
+            minimum_jump_time_ms = movement ? (double?)obj.MinimumJumpTime : null,
+            angle_rad = obj.Angle,
+            lazy_travel_distance_r50 = slider ? (double?)obj.LazyTravelDistance : null,
+            lazy_travel_time_ms = slider ? (double?)obj.LazyTravelTime : null,
+            travel_distance_r50 = slider ? (double?)obj.TravelDistance : null,
+            travel_time_ms = slider ? (double?)obj.TravelTime : null
+        };
     })
 }));
+
+// Expose the upstream protected method without reproducing its construction logic.
+class ReferenceCalculator(IRulesetInfo ruleset, IWorkingBeatmap beatmap) : OsuDifficultyCalculator(ruleset, beatmap)
+{
+    public IEnumerable<OsuDifficultyHitObject> Preprocess(IBeatmap beatmap)
+        => CreateDifficultyHitObjects(beatmap, 1).Cast<OsuDifficultyHitObject>();
+}
 
 class LocalBeatmap(Beatmap beatmap) : WorkingBeatmap(beatmap.BeatmapInfo, null)
 {

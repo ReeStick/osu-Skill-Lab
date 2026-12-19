@@ -11,6 +11,7 @@ $env:OSU_REFERENCE_DLL = $dll
 .venv/Scripts/python.exe -m pytest tests/unit/test_difficulty.py tests/unit/test_geometry.py -q
 .venv/Scripts/python.exe -m osu_skill_lab.cli inspect-geometry data/unpacked_osu_maps --recursive --reference-dll $dll --min-notes 5 --min-rate 8 --min-spacing-radii 2 --min-wide-fraction 0.5
 .venv/Scripts/python.exe -m osu_skill_lab.cli inspect-circle-windows data/unpacked_osu_maps --recursive --reference-dll $dll
+.venv/Scripts/python.exe -m osu_skill_lab.cli inspect-gameplay data/unpacked_osu_maps --recursive --reference-dll $dll --summary-only
 ```
 
 Для обновления эталонной таблицы при явной смене ревизии запускайте helper
@@ -18,3 +19,5 @@ $env:OSU_REFERENCE_DLL = $dll
 Синтетические байты задаёт `fixture(name)` в tests/unit/test_difficulty.py;
 в difficulty-expected.json сохранены SHA, calculator version и scalars.
 Массив effective positions нужен только для исследовательского CLI.
+Флаг `--gameplay` у .NET helper включает расширенные geometry/preprocessing
+с идентификатором `official-gameplay/1`. Python CLI вызывает его автоматически.

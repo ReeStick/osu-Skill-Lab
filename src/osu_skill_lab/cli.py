@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from pathlib import Path
 
 from osu_skill_lab.analysis.geometry import GeometryQuery
@@ -52,6 +52,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     windows.add_argument("source", type=Path)
     windows.add_argument("--recursive", action="store_true")
     windows.add_argument("--reference-dll", type=Path, required=True)
+    gameplay = commands.add_parser(
+        "inspect-gameplay", help="Measure relative rhythm, geometry and effective slider traversal"
+    )
+    gameplay.add_argument("source", type=Path)
+    gameplay.add_argument("--recursive", action="store_true")
+    gameplay.add_argument("--reference-dll", type=Path, required=True)
+    gameplay.add_argument(
+        "--summary-only", action="store_true", help="Omit per-transition and per-slider rows"
+    )
     patterns = commands.add_parser(
         "inspect-patterns", help="Legacy 1/4 beat filter (red BPM), no skill classification"
     )
@@ -64,6 +73,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     patterns.add_argument("--max-spacing-px", type=float)
     args = parser.parse_args(argv)
     source = Path(args.source)
+    if args.command == "inspect-gameplay":
+        return _inspect_osu(
+            source,
+            recursive=args.recursive,
+            reference_dll=args.reference_dll,
+            gameplay=True,
+            summary_only=args.summary_only,
+        )
     if args.command == "inspect-circle-windows":
         return _inspect_osu(source, recursive=args.recursive, reference_dll=args.reference_dll)
     if args.command == "inspect-geometry":
@@ -148,6 +165,8 @@ def _inspect_osu(
     intervals: bool = False,
     geometry_query: GeometryQuery | None = None,
     reference_dll: Path | None = None,
+    gameplay: bool = False,
+    summary_only: bool = False,
 ) -> int:
     try:
         if source.is_dir():
@@ -177,7 +196,20 @@ def _inspect_osu(
             with path.open("rb") as file:
                 data = file.read(limits.max_file_bytes + 1)
             beatmap = parse_osu(data, limits=limits)
-            if reference_dll is not None and geometry_query is None:
+            if gameplay and reference_dll is not None:
+                from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
+
+                gameplay_report = inspect_gameplay(data, beatmap, reference_dll)
+                if summary_only:
+                    report = {
+                        field.name: getattr(gameplay_report, field.name)
+                        for field in fields(gameplay_report)
+                        if field.name not in {"transitions", "sliders", "summary"}
+                    }
+                    report["summary"] = asdict(gameplay_report.summary)
+                else:
+                    report = asdict(gameplay_report)
+            elif reference_dll is not None and geometry_query is None:
                 from osu_skill_lab.analysis.circle_windows import measure_circle_windows
                 from osu_skill_lab.infrastructure.reference_geometry import (
                     PACKAGE_VERSION,

@@ -6,6 +6,10 @@
 
 ### Added
 
+- Offline `inspect-gameplay`: относительные интервалы, знаковые углы,
+  effective slider traversal, расстояния от хвоста до цели и movement
+  preprocessing закреплённого upstream. Выход с таймкодами и распределениями.
+
 - Offline-команда `inspect-circle-windows` находит кандидаты в джампы, стримы
   и spaced streams. Для каждого участка доступны таймкод, число кругов,
   скорость, расстояния и повороты.
