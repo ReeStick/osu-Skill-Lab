@@ -13,6 +13,11 @@ from osu_skill_lab.analysis.gameplay import (
     GameplayReport,
     measure_gameplay,
 )
+from osu_skill_lab.analysis.gameplay_segments import (
+    SegmentQuery,
+    SegmentReport,
+    measure_segments,
+)
 from osu_skill_lab.analysis.geometry import (
     EffectiveObject,
     GeometryQuery,
@@ -20,6 +25,15 @@ from osu_skill_lab.analysis.geometry import (
     measure_effective_runs,
 )
 from osu_skill_lab.analysis.models import ParsedBeatmap
+from osu_skill_lab.analysis.time_range import TimeRange
+from osu_skill_lab.analysis.visual_context import (
+    REFERENCE_SCHEMA as VISUAL_REFERENCE_SCHEMA,
+)
+from osu_skill_lab.analysis.visual_context import (
+    VisualObject,
+    VisualReport,
+    measure_visual_context,
+)
 from osu_skill_lab.infrastructure.difficulty_engine import calculate_difficulty
 
 UPSTREAM_REVISION = "28c846b4d9366484792e27f4729cd1afa2cdeb66"
@@ -31,7 +45,12 @@ class ReferenceGeometryError(ValueError):
 
 
 def _reference_report(
-    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, *, gameplay: bool = False
+    data: bytes,
+    beatmap: ParsedBeatmap,
+    reference_dll: Path,
+    *,
+    gameplay: bool = False,
+    visual: bool = False,
 ) -> dict[str, object]:
     # Reuse the native envelope and decoding check before calling another decoder.
     difficulty = calculate_difficulty(data, beatmap)
@@ -41,6 +60,8 @@ def _reference_report(
         command = ["dotnet", str(reference_dll.resolve(strict=True))]
         if gameplay:
             command.append("--gameplay")
+        if visual:
+            command.append("--visual")
         proc = subprocess.run(
             command,
             input=data,
@@ -73,8 +94,9 @@ def decode_reference_geometry(
         raise ReferenceGeometryError("reference_geometry_unavailable") from None
 
 
-def inspect_gameplay(data: bytes, beatmap: ParsedBeatmap, reference_dll: Path) -> GameplayReport:
-    report = _reference_report(data, beatmap, reference_dll, gameplay=True)
+def _decode_gameplay(
+    report: dict[str, object],
+) -> tuple[tuple[GameplayObject, ...], tuple[EngineMovement, ...]]:
     if report.get("gameplay_schema") != REFERENCE_SCHEMA:
         raise ReferenceGeometryError("reference_gameplay_schema_mismatch")
     try:
@@ -82,6 +104,16 @@ def inspect_gameplay(data: bytes, beatmap: ParsedBeatmap, reference_dll: Path) -
         preprocessing = TypeAdapter(tuple[EngineMovement, ...]).validate_python(
             report["preprocessing"]
         )
+        return objects, preprocessing
+    except (KeyError, ValueError):
+        raise ReferenceGeometryError("reference_gameplay_unavailable") from None
+
+
+def inspect_gameplay(data: bytes, beatmap: ParsedBeatmap, reference_dll: Path) -> GameplayReport:
+    objects, preprocessing = _decode_gameplay(
+        _reference_report(data, beatmap, reference_dll, gameplay=True)
+    )
+    try:
         return measure_gameplay(
             beatmap,
             objects,
@@ -89,8 +121,51 @@ def inspect_gameplay(data: bytes, beatmap: ParsedBeatmap, reference_dll: Path) -
             upstream_revision=UPSTREAM_REVISION,
             package_version=PACKAGE_VERSION,
         )
-    except (KeyError, ValueError):
+    except ValueError:
         raise ReferenceGeometryError("reference_gameplay_unavailable") from None
+
+
+def inspect_segments(
+    data: bytes,
+    beatmap: ParsedBeatmap,
+    reference_dll: Path,
+    query: SegmentQuery,
+    *,
+    include_visual: bool = False,
+) -> SegmentReport:
+    report = _reference_report(data, beatmap, reference_dll, gameplay=True, visual=include_visual)
+    objects, preprocessing = _decode_gameplay(report)
+    return measure_segments(
+        beatmap,
+        objects,
+        preprocessing,
+        query,
+        upstream_revision=UPSTREAM_REVISION,
+        package_version=PACKAGE_VERSION,
+        visual_objects=_decode_visual(report) if include_visual else None,
+    )
+
+
+def _decode_visual(report: dict[str, object]) -> tuple[VisualObject, ...]:
+    if report.get("visual_schema") != VISUAL_REFERENCE_SCHEMA:
+        raise ReferenceGeometryError("reference_visual_schema_mismatch")
+    try:
+        return TypeAdapter(tuple[VisualObject, ...]).validate_python(report["geometry"])
+    except (KeyError, ValueError):
+        raise ReferenceGeometryError("reference_visual_unavailable") from None
+
+
+def inspect_visual(
+    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, anchor_range: TimeRange | None
+) -> VisualReport:
+    objects = _decode_visual(_reference_report(data, beatmap, reference_dll, visual=True))
+    return measure_visual_context(
+        beatmap,
+        objects,
+        anchor_range,
+        upstream_revision=UPSTREAM_REVISION,
+        package_version=PACKAGE_VERSION,
+    )
 
 
 def inspect_geometry(

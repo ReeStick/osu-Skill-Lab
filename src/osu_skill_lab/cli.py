@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, fields
 from pathlib import Path
 
+from osu_skill_lab.analysis.gameplay_segments import SegmentQuery
 from osu_skill_lab.analysis.geometry import GeometryQuery
 from osu_skill_lab.analysis.models import ParserLimits
 from osu_skill_lab.analysis.parser import BeatmapParseError, parse_osu
@@ -17,6 +18,7 @@ from osu_skill_lab.analysis.patterns import (
     inspect_patterns,
 )
 from osu_skill_lab.analysis.summary import summarize_beatmap
+from osu_skill_lab.analysis.time_range import TimeRange
 from osu_skill_lab.infrastructure.osz import ArchiveError, extract_osz
 
 
@@ -61,6 +63,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     gameplay.add_argument(
         "--summary-only", action="store_true", help="Omit per-transition and per-slider rows"
     )
+    segments = commands.add_parser(
+        "inspect-segments", help="Measure local rhythm, movement and occupied time in a range"
+    )
+    segments.add_argument("source", type=Path)
+    segments.add_argument("--recursive", action="store_true")
+    segments.add_argument("--reference-dll", type=Path, required=True)
+    segments.add_argument("--range-ms", nargs=2, type=float, metavar=("START", "END"))
+    segments.add_argument("--window-ms", type=float)
+    segments.add_argument("--step-ms", type=float)
+    segments.add_argument(
+        "--include-visual", action="store_true", help="Include head visibility summaries"
+    )
+    visual = commands.add_parser(
+        "inspect-visual", help="Measure scheduled head visibility and overlapping circles"
+    )
+    visual.add_argument("source", type=Path)
+    visual.add_argument("--recursive", action="store_true")
+    visual.add_argument("--reference-dll", type=Path, required=True)
+    visual.add_argument("--range-ms", nargs=2, type=float, metavar=("START", "END"))
+    visual.add_argument("--summary-only", action="store_true", help="Omit per-head rows")
     patterns = commands.add_parser(
         "inspect-patterns", help="Legacy 1/4 beat filter (red BPM), no skill classification"
     )
@@ -73,6 +95,35 @@ def main(argv: Sequence[str] | None = None) -> int:
     patterns.add_argument("--max-spacing-px", type=float)
     args = parser.parse_args(argv)
     source = Path(args.source)
+    if args.command == "inspect-visual":
+        try:
+            anchor_range = TimeRange(*args.range_ms) if args.range_ms is not None else None
+        except ValueError as exc:
+            visual.error(str(exc))
+        return _inspect_osu(
+            source,
+            recursive=args.recursive,
+            reference_dll=args.reference_dll,
+            visual=True,
+            anchor_range=anchor_range,
+            summary_only=args.summary_only,
+        )
+    if args.command == "inspect-segments":
+        try:
+            segment_query = SegmentQuery(
+                TimeRange(*args.range_ms) if args.range_ms is not None else None,
+                args.window_ms,
+                args.step_ms,
+            )
+        except ValueError as exc:
+            segments.error(str(exc))
+        return _inspect_osu(
+            source,
+            recursive=args.recursive,
+            reference_dll=args.reference_dll,
+            segment_query=segment_query,
+            segment_visual=args.include_visual,
+        )
     if args.command == "inspect-gameplay":
         return _inspect_osu(
             source,
@@ -167,6 +218,10 @@ def _inspect_osu(
     reference_dll: Path | None = None,
     gameplay: bool = False,
     summary_only: bool = False,
+    segment_query: SegmentQuery | None = None,
+    segment_visual: bool = False,
+    visual: bool = False,
+    anchor_range: TimeRange | None = None,
 ) -> int:
     try:
         if source.is_dir():
@@ -196,7 +251,25 @@ def _inspect_osu(
             with path.open("rb") as file:
                 data = file.read(limits.max_file_bytes + 1)
             beatmap = parse_osu(data, limits=limits)
-            if gameplay and reference_dll is not None:
+            if visual and reference_dll is not None:
+                from osu_skill_lab.infrastructure.reference_geometry import inspect_visual
+
+                report = asdict(inspect_visual(data, beatmap, reference_dll, anchor_range))
+                if summary_only:
+                    del report["heads"]
+            elif segment_query is not None and reference_dll is not None:
+                from osu_skill_lab.infrastructure.reference_geometry import inspect_segments
+
+                report = asdict(
+                    inspect_segments(
+                        data,
+                        beatmap,
+                        reference_dll,
+                        segment_query,
+                        include_visual=segment_visual,
+                    )
+                )
+            elif gameplay and reference_dll is not None:
                 from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
 
                 gameplay_report = inspect_gameplay(data, beatmap, reference_dll)

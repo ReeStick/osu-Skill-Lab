@@ -12,6 +12,8 @@ $env:OSU_REFERENCE_DLL = $dll
 .venv/Scripts/python.exe -m osu_skill_lab.cli inspect-geometry data/unpacked_osu_maps --recursive --reference-dll $dll --min-notes 5 --min-rate 8 --min-spacing-radii 2 --min-wide-fraction 0.5
 .venv/Scripts/python.exe -m osu_skill_lab.cli inspect-circle-windows data/unpacked_osu_maps --recursive --reference-dll $dll
 .venv/Scripts/python.exe -m osu_skill_lab.cli inspect-gameplay data/unpacked_osu_maps --recursive --reference-dll $dll --summary-only
+.venv/Scripts/python.exe -m osu_skill_lab.cli inspect-segments data/unpacked_osu_maps --recursive --reference-dll $dll --window-ms 2000 --include-visual
+.venv/Scripts/python.exe -m osu_skill_lab.cli inspect-visual data/unpacked_osu_maps --recursive --reference-dll $dll --summary-only
 ```
 
 Для обновления эталонной таблицы при явной смене ревизии запускайте helper
@@ -21,3 +23,5 @@ $env:OSU_REFERENCE_DLL = $dll
 Массив effective positions нужен только для исследовательского CLI.
 Флаг `--gameplay` у .NET helper включает расширенные geometry/preprocessing
 с идентификатором `official-gameplay/1`. Python CLI вызывает его автоматически.
+Флаг `--visual` включает effective preempt/fade и schema
+`official-visual/1`. При combined segments оба флага передаются одному helper.

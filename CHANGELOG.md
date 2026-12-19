@@ -6,6 +6,11 @@
 
 ### Added
 
+- Offline `inspect-segments` с локальными агрегатами, относительным ритмом
+  и занятостью времени по произвольным диапазонам и окнам.
+- Offline `inspect-visual` и `inspect-segments --include-visual` для
+  измерений видимости голов, плотности и геометрических наложений.
+
 - Offline `inspect-gameplay`: относительные интервалы, знаковые углы,
   effective slider traversal, расстояния от хвоста до цели и movement
   preprocessing закреплённого upstream. Выход с таймкодами и распределениями.

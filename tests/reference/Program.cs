@@ -32,6 +32,7 @@ var attrs = (OsuDifficultyAttributes)calculator.Calculate();
 var playable = working.GetPlayableBeatmap(ruleset.RulesetInfo);
 var hits = playable.HitObjects.Cast<OsuHitObject>().ToArray();
 bool includeGameplay = args.Contains("--gameplay");
+bool includeVisual = args.Contains("--visual");
 var difficultyObjects = includeGameplay
     ? calculator.Preprocess(playable).ToArray()
     : Array.Empty<OsuDifficultyHitObject>();
@@ -48,11 +49,14 @@ Console.WriteLine(JsonSerializer.Serialize(new {
     slider_factor = attrs.SliderFactor,
     max_combo = attrs.MaxCombo,
     gameplay_schema = includeGameplay ? "official-gameplay/1" : null,
+    visual_schema = includeVisual ? "official-visual/1" : null,
     geometry = hits.Select(hit => new {
         kind = hit is HitCircle ? "circle" : hit is Slider ? "slider" : "spinner",
         time_ms = hit.StartTime,
         x = hit.StackedPosition.X, y = hit.StackedPosition.Y,
         radius = hit.Radius, stack_height = hit.StackHeight,
+        preempt_ms = includeVisual ? hit.TimePreempt : (double?)null,
+        fade_in_ms = includeVisual ? hit.TimeFadeIn : (double?)null,
         end_x = hit.StackedEndPosition.X, end_y = hit.StackedEndPosition.Y,
         end_time_ms = includeGameplay ? hit switch {
             Slider slider => slider.EndTime,

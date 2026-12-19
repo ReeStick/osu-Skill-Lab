@@ -11,6 +11,7 @@ import httpx
 import rosu_pp_py
 
 from osu_skill_lab.analysis.circle_windows import measure_circle_windows
+from osu_skill_lab.analysis.gameplay_segments import SegmentQuery
 from osu_skill_lab.analysis.geometry import GeometryQuery, measure_effective_runs
 from osu_skill_lab.analysis.models import ParsedBeatmap, ParserLimits
 from osu_skill_lab.analysis.parser import BeatmapParseError, parse_osu
@@ -22,6 +23,7 @@ from osu_skill_lab.infrastructure.reference_geometry import (
     decode_reference_geometry,
     inspect_gameplay,
     inspect_geometry,
+    inspect_segments,
 )
 
 
@@ -98,6 +100,11 @@ def main() -> None:
     mode.add_argument(
         "--gameplay", action="store_true", help="Measure relative rhythm and traversal"
     )
+    mode.add_argument(
+        "--segments",
+        action="store_true",
+        help="Measure nonoverlapping 2s segments with visual context",
+    )
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
     # These probes are fixed before inspecting the evaluation groups.
@@ -120,7 +127,30 @@ def main() -> None:
                 diff = calculate_difficulty(source, beatmap)
                 if diff.values is None:
                     raise ValueError(diff.error_code)
-                if args.gameplay:
+                if args.segments:
+                    segments = inspect_segments(
+                        source,
+                        beatmap,
+                        args.reference_dll,
+                        SegmentQuery(window_ms=2000),
+                        include_visual=True,
+                    )
+                    row.update(
+                        sr=diff.values.star_rating,
+                        version=segments.algorithm_version,
+                        visual_version=segments.visual_algorithm_version,
+                        sha256=segments.source_sha256,
+                        windows=len(segments.segments),
+                        map_objects=segments.total_map_objects,
+                        segmented_objects=sum(s.summary.total_objects for s in segments.segments),
+                        visual_anchors=sum(
+                            s.visual_summary.anchors
+                            for s in segments.segments
+                            if s.visual_summary is not None
+                        ),
+                        pair_checks=segments.visual_pair_checks,
+                    )
+                elif args.gameplay:
                     gameplay = inspect_gameplay(source, beatmap, args.reference_dll)
                     row.update(
                         sr=diff.values.star_rating,

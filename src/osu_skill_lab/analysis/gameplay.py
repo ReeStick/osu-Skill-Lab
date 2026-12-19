@@ -1,5 +1,6 @@
 """Threshold-free NoMod movement, slider and rhythm measurements."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from math import degrees, hypot, isclose, isfinite, pi
@@ -229,7 +230,7 @@ def _circle_turn(a: GameplayObject, b: GameplayObject, c: GameplayObject) -> flo
     return degrees(turn) if turn is not None else None
 
 
-def _distribution(values: list[float | None]) -> Distribution:
+def distribution(values: Sequence[float | None]) -> Distribution:
     available = [value for value in values if value is not None]
     if not all(isfinite(value) for value in available):
         raise ValueError("Non-finite gameplay measurement")
@@ -324,21 +325,15 @@ def _measure_sliders(
     return tuple(sliders)
 
 
-def measure_gameplay(
-    beatmap: ParsedBeatmap,
-    effective: tuple[GameplayObject, ...],
-    preprocessing: tuple[EngineMovement, ...],
-    *,
-    upstream_revision: str,
-    package_version: str,
-) -> GameplayReport:
-    _validate_gameplay(beatmap, effective, preprocessing)
-    transitions = _measure_transitions(effective, preprocessing)
-    sliders = _measure_sliders(effective, preprocessing)
-    summary = GameplaySummary(
+def summarize_gameplay(
+    effective: Sequence[GameplayObject],
+    transitions: Sequence[Transition],
+    sliders: Sequence[SliderTraversal],
+) -> GameplaySummary:
+    return GameplaySummary(
         total_objects=len(effective),
         total_circles=sum(obj.kind == "circle" for obj in effective),
-        total_sliders=len(sliders),
+        total_sliders=sum(obj.kind == "slider" for obj in effective),
         total_spinners=sum(obj.kind == "spinner" for obj in effective),
         total_transitions=len(transitions),
         circle_circle_transitions=sum(t.from_kind == t.to_kind == "circle" for t in transitions),
@@ -356,46 +351,60 @@ def measure_gameplay(
         overlapping_target_intervals=sum(
             t.tail_gap_ms < 0 and t.head_spacing_radii is not None for t in transitions
         ),
-        positive_onset_intervals_ms=_distribution(
+        positive_onset_intervals_ms=distribution(
             [
                 t.onset_interval_ms
                 for t in transitions
                 if t.onset_interval_ms > 0 and t.head_spacing_radii is not None
             ]
         ),
-        onset_interval_ratios=_distribution([t.interval_ratio_to_previous for t in transitions]),
-        head_spacing_radii=_distribution([t.head_spacing_radii for t in transitions]),
-        tail_spacing_radii=_distribution([t.tail_spacing_radii for t in transitions]),
-        tail_gap_ms=_distribution(
-            [t.tail_gap_ms for t in transitions if t.head_spacing_radii is not None]
+        onset_interval_ratios=distribution([t.interval_ratio_to_previous for t in transitions]),
+        head_spacing_radii=distribution([t.head_spacing_radii for t in transitions]),
+        tail_spacing_radii=distribution([t.tail_spacing_radii for t in transitions]),
+        tail_gap_ms=distribution(
+            [t.tail_gap_ms for t in transitions if t.tail_spacing_radii is not None]
         ),
-        tail_velocity_radii_per_second=_distribution(
+        tail_velocity_radii_per_second=distribution(
             [t.tail_velocity_radii_per_second for t in transitions]
         ),
-        circle_spacing_ratios=_distribution(
+        circle_spacing_ratios=distribution(
             [t.circle_spacing_ratio_to_previous for t in transitions]
         ),
-        absolute_circle_turn_deg=_distribution(
+        absolute_circle_turn_deg=distribution(
             [
                 abs(t.signed_circle_turn_deg) if t.signed_circle_turn_deg is not None else None
                 for t in transitions
             ]
         ),
-        slider_traversal_length_radii=_distribution([s.traversal_length_radii for s in sliders]),
-        slider_traversal_velocity_radii_per_second=_distribution(
+        slider_traversal_length_radii=distribution([s.traversal_length_radii for s in sliders]),
+        slider_traversal_velocity_radii_per_second=distribution(
             [s.traversal_velocity_radii_per_second for s in sliders]
         ),
-        engine_minimum_jump_distance_r50=_distribution(
+        engine_minimum_jump_distance_r50=distribution(
             [t.engine.minimum_jump_distance_r50 for t in transitions]
         ),
-        engine_minimum_jump_time_ms=_distribution(
+        engine_minimum_jump_time_ms=distribution(
             [t.engine.minimum_jump_time_ms for t in transitions]
         ),
-        engine_lazy_slider_travel_distance_r50=_distribution(
+        engine_lazy_slider_travel_distance_r50=distribution(
             [s.lazy_travel_distance_r50 for s in sliders]
         ),
-        engine_lazy_slider_travel_time_ms=_distribution([s.lazy_travel_time_ms for s in sliders]),
+        engine_lazy_slider_travel_time_ms=distribution([s.lazy_travel_time_ms for s in sliders]),
     )
+
+
+def measure_gameplay(
+    beatmap: ParsedBeatmap,
+    effective: tuple[GameplayObject, ...],
+    preprocessing: tuple[EngineMovement, ...],
+    *,
+    upstream_revision: str,
+    package_version: str,
+) -> GameplayReport:
+    _validate_gameplay(beatmap, effective, preprocessing)
+    transitions = _measure_transitions(effective, preprocessing)
+    sliders = _measure_sliders(effective, preprocessing)
+    summary = summarize_gameplay(effective, transitions, sliders)
     return GameplayReport(
         beatmap.source_sha256,
         beatmap.parser_version,
