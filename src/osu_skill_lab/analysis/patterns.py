@@ -10,6 +10,89 @@ from osu_skill_lab.analysis.models import HitCircle, ParsedBeatmap, TimingPoint
 ALGORITHM_VERSION = "quarter-beat-circle-series/1"
 INTERVAL_TOLERANCE = 0.10
 MIN_SERIES_NOTES = 3
+INTERVAL_VERSION = "regular-circle-intervals/1"
+ANCHOR_TOLERANCE = 0.05
+
+
+@dataclass(frozen=True, slots=True)
+class IntervalRun:
+    start_ms: float
+    end_ms: float
+    note_count: int
+    first_interval_ms: float
+    mean_interval_ms: float
+    median_raw_spacing_px: float
+    max_raw_spacing_px: float
+
+
+@dataclass(frozen=True, slots=True)
+class IntervalReport:
+    source_sha256: str
+    parser_version: str
+    algorithm_version: str
+    mods: tuple[str, ...]
+    interval_relative_tolerance: float
+    minimum_series_notes: int
+    runs: tuple[IntervalRun, ...]
+
+
+def _spacing(circles: list[HitCircle]) -> tuple[float, float]:
+    distances = [
+        hypot(right.position.x - left.position.x, right.position.y - left.position.y)
+        for left, right in pairwise(circles)
+    ]
+    return median(distances), max(distances)
+
+
+def inspect_intervals(beatmap: ParsedBeatmap) -> IntervalReport:
+    """Partition positive circle-to-circle intervals independently of timing points."""
+    runs: list[IntervalRun] = []
+    run: list[HitCircle] = []
+
+    def finish() -> None:
+        if len(run) >= MIN_SERIES_NOTES:
+            start = run[0].start_time_ms
+            end = run[-1].start_time_ms
+            spacing, peak = _spacing(run)
+            runs.append(
+                IntervalRun(
+                    start,
+                    end,
+                    len(run),
+                    run[1].start_time_ms - start,
+                    (end - start) / (len(run) - 1),
+                    spacing,
+                    peak,
+                )
+            )
+        run.clear()
+
+    for hit in beatmap.hit_objects:
+        if not isinstance(hit, HitCircle):
+            finish()
+            continue
+        if run:
+            previous = run[-1]
+            delta = hit.start_time_ms - previous.start_time_ms
+            if delta <= 0:
+                finish()
+            elif len(run) >= 2:
+                anchor = run[1].start_time_ms - run[0].start_time_ms
+                if abs(delta - anchor) > anchor * ANCHOR_TOLERANCE:
+                    finish()
+                    # The changed interval starts a new run at the shared boundary.
+                    run.append(previous)
+        run.append(hit)
+    finish()
+    return IntervalReport(
+        beatmap.source_sha256,
+        beatmap.parser_version,
+        INTERVAL_VERSION,
+        (),
+        ANCHOR_TOLERANCE,
+        MIN_SERIES_NOTES,
+        tuple(runs),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,20 +156,17 @@ class PatternReport:
 
 def _measure_series(circles: list[HitCircle], timing: TimingPoint) -> CircleSeries:
     intervals: list[float] = []
-    distances: list[float] = []
+    spacing, peak = _spacing(circles)
     for left, right in pairwise(circles):
         intervals.append(right.start_time_ms - left.start_time_ms)
-        distances.append(
-            hypot(right.position.x - left.position.x, right.position.y - left.position.y)
-        )
     return CircleSeries(
         start_ms=circles[0].start_time_ms,
         end_ms=circles[-1].start_time_ms,
         note_count=len(circles),
         red_bpm=60_000 / timing.beat_length,
         mean_interval_ms=fmean(intervals),
-        median_raw_spacing_px=median(distances),
-        max_raw_spacing_px=max(distances),
+        median_raw_spacing_px=spacing,
+        max_raw_spacing_px=peak,
     )
 
 

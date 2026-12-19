@@ -7,8 +7,8 @@ Date: 2026-10-26
 offline исследования паттернов и поиск по участкам, затем интеграция
 версионированных результатов. Контракт provider/tag registry сохраняется.
 
-Владелец расширил M3: official difficulty/pp с компонентами — первый источник,
-затем собственные признаки и теги по timing points, опорным точкам/геометрии
+В M3 запланированы official difficulty/pp с компонентами,
+собственные признаки и теги по timing points, опорным точкам/геометрии
 слайдеров и будущим ML-методам. Ориентир — около 30 s обработки одной карты;
 это мягкий бюджет, не SLA или обязательный timeout. GPU допускается для отдельных
 подходящих стадий. Решение: [ADR-0008](../adr/0008-extensible-tags-and-compute-budget.md).
@@ -174,7 +174,7 @@ GPU выбирается после сравнения полной стоимо
 
 ## Проверки перед реализацией и запуском
 
-M3 сначала выбирает точную upstream/port revision и проверяет component coverage
+Для внешних вычислений M3 сначала выбирает точную upstream/port revision и проверяет component coverage
 (включая reading), затем реализует provenance, DDL и adapter. Собственные timing/
 geometry providers добавляются с математическим определением и synthetic fixtures.
 Tag registry должен проверять revisions, dependencies, scope и partial coverage;

@@ -104,6 +104,12 @@ def test_inspect_patterns_reports_matching_segments_and_continues_after_error(
     assert main(["inspect-patterns", str(tmp_path / "series.osu"), "--min-notes", "4"]) == 0
     assert json.loads(capsys.readouterr().out)["matches"] == []
 
+    assert main(["inspect-intervals", str(tmp_path / "series.osu")]) == 0
+    interval_report = json.loads(capsys.readouterr().out)
+    assert interval_report["algorithm_version"] == "regular-circle-intervals/1"
+    assert interval_report["runs"][0]["mean_interval_ms"] == 125
+    assert interval_report["source_sha256"] == report["source_sha256"]
+
 
 def test_inspect_patterns_rejects_invalid_query(tmp_path: Path) -> None:
     with pytest.raises(SystemExit) as exc:

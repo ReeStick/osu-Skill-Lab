@@ -5,9 +5,52 @@ from itertools import accumulate
 import pytest
 
 from osu_skill_lab.analysis.features import extract_basic_features
-from osu_skill_lab.analysis.patterns import SeriesQuery, inspect_patterns
+from osu_skill_lab.analysis.patterns import SeriesQuery, inspect_intervals, inspect_patterns
 
 from .test_features import beatmap
+
+
+@pytest.mark.parametrize("interval", [75, 150])
+def test_red_bpm_changes_grid_filter_but_preserves_real_intervals(interval: int) -> None:
+    circles = "\n".join(f"{100 + 300 * (i % 2)},100,{i * interval},1,0" for i in range(16))
+    fast = beatmap(circles, "0,300,4,0,0,100,1,0")
+    slow = beatmap(circles, "0,600,4,0,0,100,1,0")
+    changed = beatmap(circles, "200,600,4,0,0,100,1,0\n700,300,4,0,0,100,1,0")
+    assert inspect_patterns(fast).series_count == int(interval == 75)
+    assert inspect_patterns(slow).series_count == int(interval == 150)
+    runs = inspect_intervals(fast).runs
+    assert runs == inspect_intervals(slow).runs == inspect_intervals(changed).runs
+    assert len(runs) == 1
+    assert runs[0].mean_interval_ms == interval
+    assert runs[0].median_raw_spacing_px == 300
+    assert runs[0].note_count == 16
+
+
+def test_spacing_changes_independently_of_timing_and_preserves_a_single_peak() -> None:
+    def measure(xs: list[int]) -> tuple[float, float, float]:
+        objects = "\n".join(f"{x},100,{i * 150},1,0" for i, x in enumerate(xs))
+        (run,) = inspect_intervals(beatmap(objects)).runs
+        return run.mean_interval_ms, run.median_raw_spacing_px, run.max_raw_spacing_px
+
+    assert measure([10, 20, 30, 40, 50]) == (150, 10, 10)
+    assert measure([10, 20, 30, 330, 340]) == (150, 10, 300)
+    assert measure([10, 310, 10, 310, 10]) == (150, 300, 300)
+
+
+def test_interval_changes_share_only_endpoint_and_ignore_single_gap() -> None:
+    times = (0, 100, 205, 405, 605, 1205, 1305, 1405)
+    parsed = beatmap("\n".join(f"10,20,{time},1,0" for time in times))
+    assert [(r.start_ms, r.end_ms) for r in inspect_intervals(parsed).runs] == [
+        (0, 205),
+        (205, 605),
+        (1205, 1405),
+    ]
+
+
+@pytest.mark.parametrize("boundary", ["0,0,100,1,0", "0,0,150,8,0,180", "0,0,150,2,0,L|10:0,1,10"])
+def test_interval_run_stops_at_nonpositive_interval_or_non_circle(boundary: str) -> None:
+    parsed = beatmap(f"0,0,0,1,0\n0,0,100,1,0\n{boundary}\n0,0,200,1,0")
+    assert inspect_intervals(parsed).runs == ()
 
 
 def test_series_preserve_order_lost_by_basic_features() -> None:
@@ -25,6 +68,8 @@ def test_series_preserve_order_lost_by_basic_features() -> None:
     assert [span.note_count for span in inspect_patterns(short).matches] == [5, 5, 5, 5]
     assert len(inspect_patterns(long, SeriesQuery(min_notes=16)).matches) == 1
     assert not inspect_patterns(short, SeriesQuery(min_notes=16)).matches
+    assert [r.note_count for r in inspect_intervals(long).runs] == [17, 4]
+    assert [r.note_count for r in inspect_intervals(short).runs] == [5, 5, 5, 5]
 
 
 def test_query_requires_all_conditions_in_same_series() -> None:

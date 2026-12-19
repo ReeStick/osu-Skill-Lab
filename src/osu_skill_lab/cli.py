@@ -9,7 +9,12 @@ from pathlib import Path
 
 from osu_skill_lab.analysis.models import ParserLimits
 from osu_skill_lab.analysis.parser import BeatmapParseError, parse_osu
-from osu_skill_lab.analysis.patterns import MIN_SERIES_NOTES, SeriesQuery, inspect_patterns
+from osu_skill_lab.analysis.patterns import (
+    MIN_SERIES_NOTES,
+    SeriesQuery,
+    inspect_intervals,
+    inspect_patterns,
+)
 from osu_skill_lab.analysis.summary import summarize_beatmap
 from osu_skill_lab.infrastructure.osz import ArchiveError, extract_osz
 
@@ -23,8 +28,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     inspect = commands.add_parser("inspect-osu", help="Summarize analytical fields of .osu v14")
     inspect.add_argument("source", type=Path, help="One .osu file or a directory")
     inspect.add_argument("--recursive", action="store_true", help="Search nested directories")
+    intervals = commands.add_parser(
+        "inspect-intervals", help="Measure regular circle runs in milliseconds, independent of BPM"
+    )
+    intervals.add_argument("source", type=Path, help="One .osu file or a directory")
+    intervals.add_argument("--recursive", action="store_true", help="Search nested directories")
     patterns = commands.add_parser(
-        "inspect-patterns", help="Research quarter-beat circle series and filter matching segments"
+        "inspect-patterns", help="Legacy 1/4 beat filter (red BPM), no skill classification"
     )
     patterns.add_argument("source", type=Path, help="One .osu file or a directory")
     patterns.add_argument("--recursive", action="store_true", help="Search nested directories")
@@ -35,8 +45,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     patterns.add_argument("--max-spacing-px", type=float)
     args = parser.parse_args(argv)
     source = Path(args.source)
-    if args.command == "inspect-osu":
-        return _inspect_osu(source, recursive=args.recursive)
+    if args.command in {"inspect-osu", "inspect-intervals"}:
+        return _inspect_osu(
+            source, recursive=args.recursive, intervals=args.command == "inspect-intervals"
+        )
     if args.command == "inspect-patterns":
         try:
             query = SeriesQuery(
@@ -90,7 +102,9 @@ def _extract_osz(source: Path, output_dir: Path) -> int:
     return int(failed)
 
 
-def _inspect_osu(source: Path, *, recursive: bool, query: SeriesQuery | None = None) -> int:
+def _inspect_osu(
+    source: Path, *, recursive: bool, query: SeriesQuery | None = None, intervals: bool = False
+) -> int:
     try:
         if source.is_dir():
             candidates = source.rglob("*") if recursive else source.iterdir()
@@ -119,10 +133,13 @@ def _inspect_osu(source: Path, *, recursive: bool, query: SeriesQuery | None = N
             with path.open("rb") as file:
                 data = file.read(limits.max_file_bytes + 1)
             beatmap = parse_osu(data, limits=limits)
-            report = (
-                summarize_beatmap(beatmap) if query is None else inspect_patterns(beatmap, query)
-            )
-            print(json.dumps({"file": str(path), **asdict(report)}, allow_nan=False))
+            if intervals:
+                report = asdict(inspect_intervals(beatmap))
+            elif query is not None:
+                report = asdict(inspect_patterns(beatmap, query))
+            else:
+                report = asdict(summarize_beatmap(beatmap))
+            print(json.dumps({"file": str(path), **report}, allow_nan=False))
         except BeatmapParseError as exc:
             print(
                 json.dumps(

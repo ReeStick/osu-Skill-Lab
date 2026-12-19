@@ -5,12 +5,12 @@ Date: 2026-10-26
 
 Scope refined 2026-12-19: ADR-0012, общий каталог и объяснимый поиск по участкам.
 
-## Принятый объём
+## Согласованные требования к M3
 
-- [x] Official total/component difficulty/pp, раздельные семейства и score context.
-- [x] Проект providers/dependencies, tag definitions/bundles и компактных assignments.
-- [x] Мягкий target 30 s, раздельные timings и отдельная будущая GPU capability.
-- [x] Границы хранения и unknown/partial semantics — ADR-0008.
+- Official total/component difficulty/pp, раздельные семейства и score context.
+- Проект providers/dependencies, tag definitions/bundles и компактных assignments.
+- Мягкий target 30 s, раздельные timings и отдельная будущая GPU capability.
+- Границы хранения и unknown/partial semantics — ADR-0008.
 
 ## Критерии реализации
 
@@ -18,6 +18,7 @@ Scope refined 2026-12-19: ADR-0012, общий каталог и объясни�
 - [x] Общий queue для разных capacities, bounded prefetch/import/CPU slots и recovery tests.
 - [x] Offline circle-series detector с versioned parameters, совместными
   фильтрами и synthetic contrast cases, smoke локального корпуса.
+- [x] Измерять серии по интервалам в мс независимо от записи BPM у кругов.
 - [ ] Проверить spaced-stream candidates на независимых публичных фрагментах;
   effective geometry, контрпримеры и сравнение с BPM/SR baseline.
 - [ ] Каталог с evidence по участкам и переходом в checksum-verified preview.

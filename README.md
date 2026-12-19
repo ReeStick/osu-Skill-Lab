@@ -5,14 +5,15 @@
 разметки пока сохраняется для исследовательских проверок. См.
 [roadmap](ROADMAP.md) и [анализ скиллсетов](docs/architecture/skill-analysis.md).
 
-Первый offline эксперимент (NoMod, raw circle series):
+Для локального измерения интервалов между кругами при скорости 1×:
 
 ```text
-uv run --locked osu-skill-lab inspect-patterns data/unpacked_osu_maps --recursive --min-notes 16 --min-bpm 160 --max-bpm 240 --min-spacing-px 40
+uv run --locked osu-skill-lab inspect-intervals data/unpacked_osu_maps --recursive
 ```
 
-JSONL включает границы и измерения каждой совпавшей серии, версии и параметры.
-Это детектор исследовательских кандидатов; пороги spaced streams ещё не проверены.
+Команда выдаёт JSONL с границами регулярных серий и исходными расстояниями.
+`inspect-patterns` воспроизводит прежний эксперимент с интервалами 1/4 доли.
+Обе команды работают вне сервиса. Классификация stream/jump пока в плане.
 
 Основной интерфейс: `/lab` — выбрать карту, посмотреть и поставить теги.
 `/lab/research` — прежние эксперименты с правилами и моделями. Для просмотра
@@ -348,10 +349,10 @@ docs/articles/          source material for future technical publications
 Следующие шаги и ограничения: [TASKS.md](TASKS.md), [ROADMAP.md](ROADMAP.md).
 M1a — osu! API metadata/identity завершён с живой OAuth-проверкой.
 M2 — [пакетный импорт через очередь](docs/architecture/batch-processing.md) завершён.
-Следующий этап — M3: versioned difficulty engine, затем собственные признаки.
+В работе M3. Следующий срез — выбор версионированного difficulty engine.
 Для дальнейших метрик принят [контракт эволюции](docs/architecture/metric-evolution.md):
 официальный difficulty/pp — первая основа, точные версии вычислителей и отдельные
-семейства результатов; собственные показатели добавляются позднее.
+семейства результатов. Исследовательские измерения доступны через CLI.
 Для M3 также приняты [контракты тегов и обработки](docs/architecture/tag-pipeline.md):
 версионируемые определения/методы, timing/slider geometry и будущие ML providers,
 мягкий budget около 30 s и возможные GPU stages. Это архитектурный план, не уже
