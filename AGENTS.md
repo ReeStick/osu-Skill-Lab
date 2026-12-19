@@ -40,8 +40,9 @@ Difficulty, score-dependent pp и будущие собственные приз
 контракты. Версия wrapper не заменяет engine/upstream revision; обновление
 вычислителя не перезаписывает старые результаты. План семейства/adapter/schema
 versions и расширения столбцов — `docs/architecture/metric-evolution.md`, ADR-0004.
-Этот контракт пока проектный: перед первым внешним расчётом реализуйте его
-provenance/identity в коде и миграции, не назначайте выдуманные версии API-данным.
+Первый внешний расчёт реализован с provenance/identity и миграцией
+0007_difficulty. Для новых вычислителей применять тот же контракт, не
+назначать выдуманные версии API-данным.
 
 M3 учитывает отдельный каталог versioned tag definitions/bundles и assignments:
 новый тег не требует столбца, новые числовые признаки остаются типизированными.
@@ -54,7 +55,8 @@ ADR-0008. Не создавать пустой framework/DDL или объявл
 Первый runtime срез использует общую очередь M2 и configurable CPU worker:
 `OSU_LAB_WORKER_CONCURRENCY=1..32` (default 1), CLI `worker --concurrency N`.
 Capacity согласована с prefetch/import/CPU slots; provider budget остаётся общим.
-Engine/tag/GPU ещё не подключены. См. `docs/architecture/runtime-workers.md`, ADR-0009.
+NoMod difficulty подключён через существующий CPU worker. Tag/GPU ещё впереди.
+См. `docs/architecture/difficulty-runtime.md`, `docs/architecture/runtime-workers.md`, ADR-0009.
 
 Владелец согласовал ранний M4 workbench `/lab`: append-only human labels,
 immutable tag definitions/rules и logistic baseline на basic-raw features.
@@ -110,8 +112,11 @@ ADR-0012 уточняет ADR-0004/0008/0010/0011: общий каталог и 
 Обе команды исследовательские. Не присваивать stream/jump по делению,
 BPM файла или длине серии. Для кругов проверять одинаковые времена при
 записи BPM ×2 и ×0,5 и разную геометрию при одинаковых интервалах.
-Совместные критерии поиска проверяются на одном сегменте. Следующий срез —
-выбор engine с provenance, затем effective geometry и проверка spaced streams.
+Совместные критерии поиска проверяются на одном сегменте. Первый engine
+закреплён и проверен на upstream 2025; SR/aim/speed хранятся отдельно от
+basic features. Offline `inspect-geometry` использует official stacked
+positions/radius. Строгий spaced-stream фильтр пропускает публичные
+кандидаты. Сверить отчёт исследования перед дальнейшим проектированием.
 Коллекции предназначены для обмена подборками; проверить формат и checksum
 для целевого клиента перед реализацией. См. docs/architecture/skill-analysis.md.
 

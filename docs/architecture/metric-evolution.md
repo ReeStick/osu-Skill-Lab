@@ -4,7 +4,9 @@
 допускает локальные исследования до подключения внешнего
 engine. Для внешнего расчёта требования provenance/identity ниже обязательны.
 
-Status: Accepted design; difficulty/pp integration not implemented
+Status: Difficulty NoMod implemented; score-dependent performance planned
+
+Текущий runtime provider и identity описаны в [difficulty-runtime](difficulty-runtime.md).
 Date: 2026-10-25
 
 ## Отправная точка
@@ -24,7 +26,7 @@ Date: 2026-10-25
 | Семейство | Вход и смысл | Хранение |
 | --- | --- | --- |
 | `basic_raw` | Наблюдаемые параметры и простые измерения исходной карты | Существующая `analysis_results` |
-| `osu_difficulty` | Карта, ruleset, mods/settings, clock rate и режим совместимости вычислителя | Будущая типизированная таблица семейства |
+| `osu_difficulty` | Карта, ruleset, mods/settings, clock rate и режим совместимости вычислителя | `difficulty_snapshots`, 0007_difficulty |
 | `osu_performance` | Difficulty snapshot и конкретный score или полностью заданный сценарий игры | Будущая отдельная таблица со ссылкой на difficulty snapshot |
 | `skill_lab` | Собственные определения признаков и затем интерпретации skill profile | Добавляется при наличии формул и проверки гипотез |
 
@@ -57,8 +59,8 @@ combo, misses, slider judgements и stable/lazer/classic semantics вычисл�
 Эти значения входят в идентичность/canonical hash расчёта и дедупликацию.
 Обновление provider, engine или adapter создаёт отдельный результат, сохраняя
 старый. Одинаковые результаты для разных ревизий не дают права объединить версии.
-Текущий ключ `basic-raw/1` менять ради документа не требуется: внешнего provider
-в runtime пока нет. Его поля нельзя молча использовать для pp без новой миграции
+Ключ `basic-raw/1` сохранён; внешние вычисления получили отдельный
+snapshot в 0007_difficulty. Его поля нельзя молча использовать для pp без новой миграции
 и контракта происхождения.
 
 Результаты API сайта — отдельный источник. Если API не сообщает точную ревизию

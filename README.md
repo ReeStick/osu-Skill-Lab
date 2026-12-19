@@ -13,7 +13,15 @@ uv run --locked osu-skill-lab inspect-intervals data/unpacked_osu_maps --recursi
 
 Команда выдаёт JSONL с границами регулярных серий и исходными расстояниями.
 `inspect-patterns` воспроизводит прежний эксперимент с интервалами 1/4 доли.
-Обе команды работают вне сервиса. Классификация stream/jump пока в плане.
+Для нормализованных расстояний и stacking доступен `inspect-geometry`
+с [локальным .NET reference](tests/reference/README.md).
+Классификация stream/jump пока в плане.
+
+Новые upload и batch import сохраняют `difficulty_snapshots`: SR, aim,
+speed, flashlight, slider_factor, max_combo по закреплённому rosu-pp 4.0.1
+(upstream osu! от 2025-10-13). Версия и статус доступны через API; current
+Reading и score-dependent PP остаются отдельными задачами.
+[Контракт runtime](docs/architecture/difficulty-runtime.md).
 
 Основной интерфейс: `/lab` — выбрать карту, посмотреть и поставить теги.
 `/lab/research` — прежние эксперименты с правилами и моделями. Для просмотра
@@ -41,7 +49,7 @@ M2 завершён: пакетные задания сохраняются в P
 отдельным worker с retry/cancel и получением прогресса.
 Добавлен локальный интерфейс разметки `/lab`: ручные решения, настройка правила
 и обучаемый logistic baseline по готовым признакам. Это согласованный ранний
-срез M4; SR/pp engine M3 и оценка качества классификации ещё впереди.
+срез M4. NoMod difficulty реализован в M3, PP и оценка качества классификации впереди.
 
 На M0 проверены установка из lock, 25 тестов (включая PostgreSQL), Ruff,
 mypy, миграции и запуск Docker API. Подробности и реальные неудачные попытки —
@@ -349,7 +357,8 @@ docs/articles/          source material for future technical publications
 Следующие шаги и ограничения: [TASKS.md](TASKS.md), [ROADMAP.md](ROADMAP.md).
 M1a — osu! API metadata/identity завершён с живой OAuth-проверкой.
 M2 — [пакетный импорт через очередь](docs/architecture/batch-processing.md) завершён.
-В работе M3. Следующий срез — выбор версионированного difficulty engine.
+В работе M3. Первый версионированный NoMod difficulty engine подключён.
+Следующие срезы — актуальный Reading, PP scenario и исследование паттернов.
 Для дальнейших метрик принят [контракт эволюции](docs/architecture/metric-evolution.md):
 официальный difficulty/pp — первая основа, точные версии вычислителей и отдельные
 семейства результатов. Исследовательские измерения доступны через CLI.
@@ -358,7 +367,8 @@ M2 — [пакетный импорт через очередь](docs/architectu
 мягкий budget около 30 s и возможные GPU stages. Это архитектурный план, не уже
 реализованные классификаторы или измеренная производительность.
 CPU runtime queue и регулируемая capacity worker уже работают на basic pipeline;
-новый difficulty engine и tag providers подключаются следующими срезами M3.
+новый difficulty provider уже выполняется в этих процессах. Tag providers
+планируются следующими срезами M3.
 Начните новую сессию с [AGENTS.md](AGENTS.md) и состояния Git.
 Архитектура: [overview](docs/architecture/overview.md), [БД](docs/architecture/database.md).
 Изменения продукта: [CHANGELOG.md](CHANGELOG.md); история решений: [devlog](docs/devlog/README.md).

@@ -6,6 +6,13 @@
 
 ### Added
 
+- Версионированный NoMod difficulty snapshot в upload, mirror import и batch:
+  SR, aim, speed, flashlight, slider_factor, max_combo, provenance и статус.
+  Миграция `0007_difficulty`. Upstream 2025-10-13.
+- Offline `inspect-geometry`: эффективные позиции и радиусы official
+  preprocessing, серии кругов, частота переходов, spacing и углы с
+  совместными фильтрами.
+
 - CLI `inspect-intervals` измеряет регулярные серии кругов по времени в мс
   независимо от записи BPM. В отчёте есть границы и расстояния в пикселях.
 

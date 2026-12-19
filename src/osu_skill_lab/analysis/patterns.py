@@ -1,5 +1,6 @@
 """Experimental NoMod circle-series measurements in raw file coordinates."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from itertools import pairwise
 from math import hypot, isfinite
@@ -44,46 +45,52 @@ def _spacing(circles: list[HitCircle]) -> tuple[float, float]:
     return median(distances), max(distances)
 
 
-def inspect_intervals(beatmap: ParsedBeatmap) -> IntervalReport:
+def regular_circle_runs(beatmap: ParsedBeatmap) -> Iterator[tuple[HitCircle, ...]]:
     """Partition positive circle-to-circle intervals independently of timing points."""
-    runs: list[IntervalRun] = []
     run: list[HitCircle] = []
-
-    def finish() -> None:
-        if len(run) >= MIN_SERIES_NOTES:
-            start = run[0].start_time_ms
-            end = run[-1].start_time_ms
-            spacing, peak = _spacing(run)
-            runs.append(
-                IntervalRun(
-                    start,
-                    end,
-                    len(run),
-                    run[1].start_time_ms - start,
-                    (end - start) / (len(run) - 1),
-                    spacing,
-                    peak,
-                )
-            )
-        run.clear()
-
     for hit in beatmap.hit_objects:
         if not isinstance(hit, HitCircle):
-            finish()
+            if len(run) >= MIN_SERIES_NOTES:
+                yield tuple(run)
+            run.clear()
             continue
         if run:
             previous = run[-1]
             delta = hit.start_time_ms - previous.start_time_ms
             if delta <= 0:
-                finish()
+                if len(run) >= MIN_SERIES_NOTES:
+                    yield tuple(run)
+                run.clear()
             elif len(run) >= 2:
                 anchor = run[1].start_time_ms - run[0].start_time_ms
                 if abs(delta - anchor) > anchor * ANCHOR_TOLERANCE:
-                    finish()
+                    if len(run) >= MIN_SERIES_NOTES:
+                        yield tuple(run)
+                    run.clear()
                     # The changed interval starts a new run at the shared boundary.
                     run.append(previous)
         run.append(hit)
-    finish()
+    if len(run) >= MIN_SERIES_NOTES:
+        yield tuple(run)
+
+
+def inspect_intervals(beatmap: ParsedBeatmap) -> IntervalReport:
+    runs: list[IntervalRun] = []
+    for circles in regular_circle_runs(beatmap):
+        start = circles[0].start_time_ms
+        end = circles[-1].start_time_ms
+        spacing, peak = _spacing(list(circles))
+        runs.append(
+            IntervalRun(
+                start,
+                end,
+                len(circles),
+                circles[1].start_time_ms - start,
+                (end - start) / (len(circles) - 1),
+                spacing,
+                peak,
+            )
+        )
     return IntervalReport(
         beatmap.source_sha256,
         beatmap.parser_version,

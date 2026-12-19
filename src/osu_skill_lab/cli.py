@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 
+from osu_skill_lab.analysis.geometry import GeometryQuery
 from osu_skill_lab.analysis.models import ParserLimits
 from osu_skill_lab.analysis.parser import BeatmapParseError, parse_osu
 from osu_skill_lab.analysis.patterns import (
@@ -33,6 +34,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     intervals.add_argument("source", type=Path, help="One .osu file or a directory")
     intervals.add_argument("--recursive", action="store_true", help="Search nested directories")
+    geometry = commands.add_parser(
+        "inspect-geometry",
+        help="Research circle runs with effective geometry from the pinned .NET reference",
+    )
+    geometry.add_argument("source", type=Path)
+    geometry.add_argument("--recursive", action="store_true")
+    geometry.add_argument("--reference-dll", type=Path, required=True)
+    geometry.add_argument("--min-notes", type=int, default=MIN_SERIES_NOTES)
+    geometry.add_argument("--min-rate", type=float, default=0.0, help="Transitions per second")
+    geometry.add_argument("--min-spacing-radii", type=float, default=0.0)
+    geometry.add_argument("--min-wide-fraction", type=float, default=0.0)
+    geometry.add_argument("--wide-spacing-radii", type=float, default=2.0)
     patterns = commands.add_parser(
         "inspect-patterns", help="Legacy 1/4 beat filter (red BPM), no skill classification"
     )
@@ -45,6 +58,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     patterns.add_argument("--max-spacing-px", type=float)
     args = parser.parse_args(argv)
     source = Path(args.source)
+    if args.command == "inspect-geometry":
+        try:
+            geometry_query = GeometryQuery(
+                args.min_notes,
+                args.min_rate,
+                args.min_spacing_radii,
+                args.min_wide_fraction,
+                args.wide_spacing_radii,
+            )
+        except ValueError as exc:
+            geometry.error(str(exc))
+        return _inspect_osu(
+            source,
+            recursive=args.recursive,
+            geometry_query=geometry_query,
+            reference_dll=args.reference_dll,
+        )
     if args.command in {"inspect-osu", "inspect-intervals"}:
         return _inspect_osu(
             source, recursive=args.recursive, intervals=args.command == "inspect-intervals"
@@ -103,7 +133,13 @@ def _extract_osz(source: Path, output_dir: Path) -> int:
 
 
 def _inspect_osu(
-    source: Path, *, recursive: bool, query: SeriesQuery | None = None, intervals: bool = False
+    source: Path,
+    *,
+    recursive: bool,
+    query: SeriesQuery | None = None,
+    intervals: bool = False,
+    geometry_query: GeometryQuery | None = None,
+    reference_dll: Path | None = None,
 ) -> int:
     try:
         if source.is_dir():
@@ -133,7 +169,11 @@ def _inspect_osu(
             with path.open("rb") as file:
                 data = file.read(limits.max_file_bytes + 1)
             beatmap = parse_osu(data, limits=limits)
-            if intervals:
+            if geometry_query is not None and reference_dll is not None:
+                from osu_skill_lab.infrastructure.reference_geometry import inspect_geometry
+
+                report = asdict(inspect_geometry(data, beatmap, reference_dll, geometry_query))
+            elif intervals:
                 report = asdict(inspect_intervals(beatmap))
             elif query is not None:
                 report = asdict(inspect_patterns(beatmap, query))
@@ -157,6 +197,9 @@ def _inspect_osu(
             )
             failed = True
         except OSError as exc:
+            print(json.dumps({"file": str(path), "error": str(exc)}), file=sys.stderr)
+            failed = True
+        except ValueError as exc:
             print(json.dumps({"file": str(path), "error": str(exc)}), file=sys.stderr)
             failed = True
     return int(failed)

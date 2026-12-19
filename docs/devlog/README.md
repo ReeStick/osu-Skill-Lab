@@ -22,6 +22,7 @@
 - [2026-11-01 — Просмотр карты и разметка](2026-11-01-map-first-workbench.md).
 - [2026-12-19 — Переориентация анализа скиллсетов](2026-12-19-skill-analysis-direction.md).
 - [2026-12-19 — Проверка контекста и интервалов](2026-12-19-timing-audit.md).
+- [2026-12-19 — Difficulty snapshots и effective geometry](2026-12-19-difficulty-and-geometry.md).
 
 ## Шаблон
 

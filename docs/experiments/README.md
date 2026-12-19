@@ -1,5 +1,8 @@
 # Исследования
 
+- [Difficulty provider и численная сверка](2026-12-19-difficulty-provider.md).
+- [Effective geometry и поиск spaced streams](2026-12-19-spaced-stream-research.md).
+
 Здесь фиксируем гипотезы, эксперименты и границы применимости результатов.
 
 Для каждого `YYYY-MM-DD-topic.md` указывайте:

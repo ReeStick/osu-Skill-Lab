@@ -78,8 +78,9 @@ pool при shutdown дожидается процессов. Lease recovery о�
 
 ## Границы этого среза
 
-Runtime consumer реально выполняет существующий basic pipeline. Новый difficulty
-engine, registry tag definitions, stage DAG и GPU dispatch пока не реализованы.
+Runtime consumer выполняет basic pipeline и закреплённый NoMod difficulty
+profile. [Difficulty runtime](difficulty-runtime.md) описывает выбор профиля.
+Registry tag definitions, stage DAG и GPU dispatch пока проектируются.
 Будущие providers подключаются к независимому обработчику job; отдельные resource
 очереди появятся при первом работающем GPU/ином stage, не заранее.
 30 s остаются мягким ориентиром [tag-pipeline](tag-pipeline.md), не новым timeout.

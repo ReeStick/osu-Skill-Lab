@@ -1,6 +1,6 @@
 # M3: признаки, определения тегов и бюджет обработки
 
-Status: Accepted tag/feature design; CPU execution foundation implemented, tag runtime/schema pending
+Status: CPU runtime and difficulty snapshots implemented; segment/tag runtime planned
 Date: 2026-10-26
 
 Приоритеты уточнены 2026-12-19 в [ADR-0012](../adr/0012-evidence-based-skill-analysis.md):
@@ -68,7 +68,8 @@ sampling, traversal/timing, stacking, координаты и mods. Расшир
 
 ## Предлагаемая реляционная модель
 
-Это план таблиц, не текущая миграция. ADR-0004 сохраняется: DDL семейства появляется
+Таблица difficulty_snapshots реализована миграцией 0007_difficulty; остальные
+таблицы ниже проектные. ADR-0004 сохраняется: DDL семейства появляется
 с первым проверенным adapter и фиксированным набором выходов.
 
 | Таблица/семейство | Назначение |

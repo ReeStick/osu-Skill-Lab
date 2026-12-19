@@ -1,6 +1,6 @@
 # M3 — Feature Engineering и расширяемые теги
 
-Status: In progress; CPU runtime and offline circle-series detector implemented
+Status: In progress; versioned NoMod difficulty and offline effective geometry implemented
 Date: 2026-10-26
 
 Scope refined 2026-12-19: ADR-0012, общий каталог и объяснимый поиск по участкам.
@@ -25,11 +25,12 @@ Scope refined 2026-12-19: ADR-0012, общий каталог и объясни�
 - [ ] Проверить spaced-stream candidates на независимых публичных фрагментах;
   effective geometry, контрпримеры и сравнение с BPM/SR baseline.
 - [ ] Каталог с evidence по участкам и переходом в checksum-verified preview.
-- [ ] Выбрать точные engine/binding/upstream revisions и проверить coverage компонентов, включая reading.
-- [ ] Реализовать provider provenance/identity и миграции typed difficulty/performance.
+- [x] Выбрать и проверить ревизии для первого NoMod difficulty adapter; reading отсутствует в standard этого порта.
+- [x] Реализовать provider provenance/identity и typed difficulty migration.
+- [ ] Проверить официальный актуальный reading-capable engine и score-dependent performance.
 - [ ] Проверить mods/score scenarios, components и отсутствие тихой подмены версии.
 - [ ] Подключить registry/profile planner с versioned dependencies и capability checks.
-- [ ] Первый собственный timing/geometry provider: определения, bounded outputs, synthetic tests.
+- [x] Offline timing/geometry provider на базе official effective positions, synthetic tests.
 - [ ] Первый детерминированный тег: definition revision, scope/evidence и sparse coverage semantics.
 - [ ] Stage result/status: partial, unsupported, deferred_budget; бюджет не заменяет lease/timeout.
 - [ ] PostgreSQL persistence, дедупликация и сохранение старых версий.
