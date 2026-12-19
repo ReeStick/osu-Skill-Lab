@@ -12,7 +12,7 @@
 | 1 — Beatmap Analysis MVP | Локальная `.osu` → проверка входа → измеряемые признаки → сохранённый результат через REST | Завершён 2026-10-25; вход временный, metadata и результаты постоянные |
 | 1a — osu! API integration | Metadata/identity загруженной карты, checksum verification, OAuth, cache/rate limits | Завершён 2026-10-25; живая сверка и повторное чтение проверены |
 | 2 — Batch Import & Background Processing | Пакет ID → mirror metadata/raw files → RabbitMQ/worker → результаты по каждому элементу; retry и временные исходники | Завершён 2026-10-26: durable jobs, retry/cancel, shared mirror budget; живой batch проверен |
-| 3 — Feature Engineering | Versioned difficulty components, локальные признаки, паттерны, объяснимый поиск по сегментам | В работе. NoMod difficulty upstream 2025, offline-кандидаты и локальные измерения rhythm, geometry, slider traversal. В плане локальные агрегаты, visual context, Reading/PP и сегменты в каталоге |
+| 3 — Feature Engineering | Versioned difficulty components, локальные признаки, паттерны, объяснимый поиск по сегментам | В работе. NoMod difficulty upstream 2025, offline-кандидаты, gameplay и локальные агрегаты с visual head context. В плане mods/rate, дальнейшая визуальная/временная нагрузка, Reading/PP и сегменты в каталоге |
 | 4 — Skill Classification | Общие определения глубоких скиллсетов, независимые примеры, оценка ошибок, поиск и профиль с evidence, обмен коллекциями | Ранний research workbench сохранён; классификация и качество ещё не подтверждены |
 | 5 — Tournament Pool Classification | Контекст турнира, multi-label слоты, история разметки, поиск | Не начат |
 | 6 — Public Release | Интерфейс, эксплуатация, мониторинг, развёртывание, публичная документация | Не начат |

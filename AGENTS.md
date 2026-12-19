@@ -127,6 +127,12 @@ positions/radius. Строгий spaced-stream фильтр пропускает
 последовательных интервалов, знаковыми углами и effective slider traversal.
 Geometric tail gap и official minimum jump time имеют разные контракты.
 См. `docs/architecture/gameplay-measurements.md`.
+`inspect-segments` и `inspect-visual` добавляют числовые признаки с
+полуоткрытыми областями `[start_ms, end_ms)`. Окна сохраняют контекст
+отношений только при поддержке головами внутри окна, а визуальные
+наблюдения учитывают будущие видимые головы. Occupied time — объединение
+интервалов объектов, длительное отсутствие начала объекта не означает
+паузу. См. `docs/architecture/local-segments.md`.
 Коллекции предназначены для обмена подборками; проверить формат и checksum
 для целевого клиента перед реализацией. См. docs/architecture/skill-analysis.md.
 

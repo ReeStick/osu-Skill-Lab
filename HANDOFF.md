@@ -28,6 +28,8 @@
 | `inspect-geometry` | Offline измерение регулярных circle runs по effective позициям official NuGet 2025.1013.0 |
 | `inspect-circle-windows` | Offline кандидаты в джампы, стримы и spaced streams по локальным окнам. Границы, расстояния, углы и покрытие |
 | `inspect-gameplay` | Offline фактические отношения интервалов, знаковые повороты, head/exit geometry, slider traversal, upstream movement |
+| `inspect-segments` | Offline локальные агрегаты по временному диапазону/окнам, занятость, промежутки, визуальный контекст по `--include-visual` |
+| `inspect-visual` | Offline scheduled head visibility, плотность и geometric disk overlaps с таймкодами |
 
 Измерения сегментов доступны через CLI. API возвращает `difficulty_snapshots`
 с версиями, SR/aim/speed/flashlight и статусом. Reading 2026, PP, автоматические
@@ -48,8 +50,10 @@
    [Эксперимент](docs/experiments/2026-12-19-spaced-stream-research.md)
    выявил пропуски строгого spacing-фильтра. [Исследование окон](docs/experiments/2026-12-19-circle-windows.md)
    воспроизвело смешение с джампами на 260 BPM. [Новые измерения](docs/architecture/gameplay-measurements.md)
-   охватывают локальный ритм, порядок углов и слайдеры. Ближайший шаг —
-   агрегация по заданным участкам, временная нагрузка, визуальный контекст.
+   охватывают локальный ритм, порядок углов и слайдеры.
+   [Сегменты и визуальный контекст](docs/architecture/local-segments.md)
+   реализованы для NoMod 1×. Ближайший шаг — mods/rate, продолжение visual
+   coverage и локальная нагрузка с учётом состояния.
    Владелец отложил подбор конкретных порогов джампов/стримов. Учесть
    отношение ритмов (например 1,5 и 2) и позднее сопоставить с official
    difficulty/PP. На Cry Thunder уже выявлен пропуск из-за порога угла. Массовое

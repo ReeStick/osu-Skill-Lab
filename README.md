@@ -23,6 +23,12 @@ spaced streams, и возвращает таймкоды и измерения. 
 слайдеров через тот же .NET reference. Режим `--summary-only` выдаёт
 счётчики и распределения. [Контракт и команды](docs/architecture/gameplay-measurements.md).
 
+`inspect-segments` агрегирует признаки по окнам или указанным границам
+времени, включая занятость и промежутки. `--include-visual` добавляет
+визуальные измерения для тех же областей. `inspect-visual` показывает
+видимые головы и наложения по отдельным таймкодам.
+[Контракт и команды](docs/architecture/local-segments.md).
+
 Новые upload и batch import сохраняют `difficulty_snapshots`: SR, aim,
 speed, flashlight, slider_factor, max_combo по закреплённому rosu-pp 4.0.1
 (upstream osu! от 2025-10-13). Версия и статус доступны через API; current
