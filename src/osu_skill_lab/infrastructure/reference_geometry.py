@@ -23,9 +23,9 @@ class ReferenceGeometryError(ValueError):
     pass
 
 
-def inspect_geometry(
-    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, query: GeometryQuery
-) -> GeometryReport:
+def decode_reference_geometry(
+    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path
+) -> tuple[EffectiveObject, ...]:
     # Reuse the native envelope and decoding check before calling another decoder.
     difficulty = calculate_difficulty(data, beatmap)
     if difficulty.status != "complete" and difficulty.error_code != "engine_empty_map":
@@ -46,7 +46,18 @@ def inspect_geometry(
             or report["package_version"] != PACKAGE_VERSION
         ):
             raise ReferenceGeometryError("reference_identity_mismatch")
-        objects = TypeAdapter(tuple[EffectiveObject, ...]).validate_python(report["geometry"])
+        return TypeAdapter(tuple[EffectiveObject, ...]).validate_python(report["geometry"])
+    except ReferenceGeometryError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, ValidationError):
+        raise ReferenceGeometryError("reference_geometry_unavailable") from None
+
+
+def inspect_geometry(
+    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, query: GeometryQuery
+) -> GeometryReport:
+    objects = decode_reference_geometry(data, beatmap, reference_dll)
+    try:
         return measure_effective_runs(
             beatmap,
             objects,
@@ -54,7 +65,5 @@ def inspect_geometry(
             upstream_revision=UPSTREAM_REVISION,
             package_version=PACKAGE_VERSION,
         )
-    except ReferenceGeometryError:
-        raise
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError, ValidationError):
+    except ValueError:
         raise ReferenceGeometryError("reference_geometry_unavailable") from None

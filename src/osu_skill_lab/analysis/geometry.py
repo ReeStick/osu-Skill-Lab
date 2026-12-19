@@ -1,5 +1,6 @@
 """Local circle-run measurements using externally decoded gameplay geometry."""
 
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from math import atan2, hypot, isfinite
@@ -85,14 +86,10 @@ class GeometryReport:
     runs: tuple[GeometryRun, ...]
 
 
-def measure_effective_runs(
+def effective_circle_runs(
     beatmap: ParsedBeatmap,
     effective: tuple[EffectiveObject, ...],
-    query: GeometryQuery,
-    *,
-    upstream_revision: str,
-    package_version: str,
-) -> GeometryReport:
+) -> Iterator[list[EffectiveObject]]:
     if len(beatmap.hit_objects) != len(effective):
         raise ValueError("Effective object count differs from the selective parser")
     positions: dict[int, EffectiveObject] = {}
@@ -112,19 +109,33 @@ def measure_effective_runs(
         ):
             raise ValueError("Effective object ordering or geometry mismatch")
         positions[id(raw)] = obj
+    for raw_run in regular_circle_runs(beatmap):
+        yield [positions[id(circle)] for circle in raw_run]
+
+
+def spacing_and_turns(points: Sequence[EffectiveObject]) -> tuple[list[float], list[float]]:
+    vectors = [(b.x - a.x, b.y - a.y) for a, b in pairwise(points)]
+    spacing = [hypot(dx, dy) / a.radius for (dx, dy), a in zip(vectors, points[:-1], strict=True)]
+    turns = [
+        atan2(abs(ax * by - ay * bx), ax * bx + ay * by)
+        for (ax, ay), (bx, by) in pairwise(vectors)
+        if (ax or ay) and (bx or by)
+    ]
+    return spacing, turns
+
+
+def measure_effective_runs(
+    beatmap: ParsedBeatmap,
+    effective: tuple[EffectiveObject, ...],
+    query: GeometryQuery,
+    *,
+    upstream_revision: str,
+    package_version: str,
+) -> GeometryReport:
     runs: list[GeometryRun] = []
     covered = 0
-    for raw_run in regular_circle_runs(beatmap):
-        points = [positions[id(circle)] for circle in raw_run]
-        vectors = [(b.x - a.x, b.y - a.y) for a, b in pairwise(points)]
-        spacing = [
-            hypot(dx, dy) / a.radius for (dx, dy), a in zip(vectors, points[:-1], strict=True)
-        ]
-        turns = [
-            atan2(abs(ax * by - ay * bx), ax * bx + ay * by)
-            for (ax, ay), (bx, by) in pairwise(vectors)
-            if (ax or ay) and (bx or by)
-        ]
+    for points in effective_circle_runs(beatmap, effective):
+        spacing, turns = spacing_and_turns(points)
         duration = points[-1].time_ms - points[0].time_ms
         rate = 1000 * (len(points) - 1) / duration
         if not isfinite(rate) or not all(isfinite(x) for x in spacing):

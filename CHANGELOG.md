@@ -6,6 +6,10 @@
 
 ### Added
 
+- Offline-команда `inspect-circle-windows` находит кандидаты в джампы, стримы
+  и spaced streams. Для каждого участка доступны таймкод, число кругов,
+  скорость, расстояния и повороты.
+
 - Версионированный NoMod difficulty snapshot в upload, mirror import и batch:
   SR, aim, speed, flashlight, slider_factor, max_combo, provenance и статус.
   Миграция `0007_difficulty`. Upstream 2025-10-13.

@@ -46,6 +46,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     geometry.add_argument("--min-spacing-radii", type=float, default=0.0)
     geometry.add_argument("--min-wide-fraction", type=float, default=0.0)
     geometry.add_argument("--wide-spacing-radii", type=float, default=2.0)
+    windows = commands.add_parser(
+        "inspect-circle-windows", help="Find local jump and stream candidates in NoMod circle runs"
+    )
+    windows.add_argument("source", type=Path)
+    windows.add_argument("--recursive", action="store_true")
+    windows.add_argument("--reference-dll", type=Path, required=True)
     patterns = commands.add_parser(
         "inspect-patterns", help="Legacy 1/4 beat filter (red BPM), no skill classification"
     )
@@ -58,6 +64,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     patterns.add_argument("--max-spacing-px", type=float)
     args = parser.parse_args(argv)
     source = Path(args.source)
+    if args.command == "inspect-circle-windows":
+        return _inspect_osu(source, recursive=args.recursive, reference_dll=args.reference_dll)
     if args.command == "inspect-geometry":
         try:
             geometry_query = GeometryQuery(
@@ -169,7 +177,24 @@ def _inspect_osu(
             with path.open("rb") as file:
                 data = file.read(limits.max_file_bytes + 1)
             beatmap = parse_osu(data, limits=limits)
-            if geometry_query is not None and reference_dll is not None:
+            if reference_dll is not None and geometry_query is None:
+                from osu_skill_lab.analysis.circle_windows import measure_circle_windows
+                from osu_skill_lab.infrastructure.reference_geometry import (
+                    PACKAGE_VERSION,
+                    UPSTREAM_REVISION,
+                    decode_reference_geometry,
+                )
+
+                effective = decode_reference_geometry(data, beatmap, reference_dll)
+                report = asdict(
+                    measure_circle_windows(
+                        beatmap,
+                        effective,
+                        upstream_revision=UPSTREAM_REVISION,
+                        package_version=PACKAGE_VERSION,
+                    )
+                )
+            elif geometry_query is not None and reference_dll is not None:
                 from osu_skill_lab.infrastructure.reference_geometry import inspect_geometry
 
                 report = asdict(inspect_geometry(data, beatmap, reference_dll, geometry_query))
