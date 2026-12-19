@@ -17,6 +17,9 @@ uv run --locked osu-skill-lab inspect-intervals data/unpacked_osu_maps --recursi
 с [локальным .NET reference](tests/reference/README.md).
 `inspect-circle-windows` находит участки, похожие на джампы, стримы и
 spaced streams, и возвращает таймкоды и измерения. [Разбор карт 6–7★ с рисунком](docs/experiments/2026-12-19-circle-windows.md).
+`inspect-pattern-candidates` расширяет эксперимент до дуг, bursts,
+линейных джампов, cutstreams и слайдерных переходов. [Проверка новых групп и
+пропуски](docs/experiments/2026-12-20-pattern-v2.md).
 
 `inspect-gameplay` измеряет фактические интервалы и их отношения,
 знаковые повороты, head/tail spacing, слайдерные переходы и прохождение
@@ -26,14 +29,20 @@ spaced streams, и возвращает таймкоды и измерения. 
 `inspect-segments` агрегирует признаки по окнам или указанным границам
 времени, включая занятость и промежутки. `--include-visual` добавляет
 визуальные измерения для тех же областей. `inspect-visual` показывает
-видимые головы и наложения по отдельным таймкодам.
+видимые головы, геометрический контекст путей и хвостов по отдельным таймкодам.
+Доступны `--mods HR,DT`, `--clock-rate 1.35` и локальные показатели
+состояния нагрузки.
 [Контракт и команды](docs/architecture/local-segments.md).
 
 Новые upload и batch import сохраняют `difficulty_snapshots`: SR, aim,
 speed, flashlight, slider_factor, max_combo по закреплённому rosu-pp 4.0.1
-(upstream osu! от 2025-10-13). Версия и статус доступны через API; current
-Reading и score-dependent PP остаются отдельными задачами.
+(upstream osu! от 2025-10-13). Версия и статус доступны через API.
 [Контракт runtime](docs/architecture/difficulty-runtime.md).
+Локальный `inspect-official` использует official NuGet 2026.1204.0 / .NET 10,
+возвращает Reading, локальные aim/speed/reading strains и PP для заданного
+lazer score. `--store` поддерживает сохранение новой версии difficulty и
+score snapshots после миграции 0008. [Контракт](docs/architecture/current-engine.md)
+и [сборка/команды](tests/reference_current/README.md).
 
 Основной интерфейс: `/lab` — выбрать карту, посмотреть и поставить теги.
 `/lab/research` — прежние эксперименты с правилами и моделями. Для просмотра
@@ -61,7 +70,8 @@ M2 завершён: пакетные задания сохраняются в P
 отдельным worker с retry/cancel и получением прогресса.
 Добавлен локальный интерфейс разметки `/lab`: ручные решения, настройка правила
 и обучаемый logistic baseline по готовым признакам. Это согласованный ранний
-срез M4. NoMod difficulty реализован в M3, PP и оценка качества классификации впереди.
+срез M4. NoMod difficulty реализован в M3, current official PP доступен
+через явный CLI. Интеграция сегментов и оценка качества классификации впереди.
 
 На M0 проверены установка из lock, 25 тестов (включая PostgreSQL), Ruff,
 mypy, миграции и запуск Docker API. Подробности и реальные неудачные попытки —

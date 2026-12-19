@@ -43,6 +43,10 @@ versions и расширения столбцов — `docs/architecture/metric-
 Первый внешний расчёт реализован с provenance/identity и миграцией
 0007_difficulty. Для новых вычислителей применять тот же контракт, не
 назначать выдуманные версии API-данным.
+Official 2026.1204.0 / .NET 10 доступен через explicit `inspect-official`,
+миграция 0008 поддерживает Reading и отдельные PP snapshots по score context.
+Raw strains временные. Runtime по-прежнему rosu-pp 2025; перед интеграцией
+нового engine проверить зависимые версии и advisories. См. current-engine.md.
 
 M3 учитывает отдельный каталог versioned tag definitions/bundles и assignments:
 новый тег не требует столбца, новые числовые признаки остаются типизированными.
@@ -57,6 +61,14 @@ ADR-0008. Не создавать пустой framework/DDL или объявл
 Capacity согласована с prefetch/import/CPU slots; provider budget остаётся общим.
 NoMod difficulty подключён через существующий CPU worker. Tag/GPU ещё впереди.
 См. `docs/architecture/difficulty-runtime.md`, `docs/architecture/runtime-workers.md`, ADR-0009.
+
+Offline gameplay/segment/visual v2 поддерживают fixed mods/rate, slider trace/tail
+и decayed load. Pattern v2 проверен на закреплённых новых mapset groups,
+выявлены пропуски по независимым таймкодам. Голоса за gameplay-теги являются
+слабыми положительными указаниями по difficulty. Отсутствие голоса — unknown;
+для качества локальных тегов нужны независимые диапазоны и контрпримеры.
+Следующий продуктовый срез по TASKS — сегменты, поиск, таймлайн; см.
+`docs/experiments/2026-12-20-pattern-v2.md` и `docs/architecture/skill-analysis.md`.
 
 Владелец согласовал ранний M4 workbench `/lab`: append-only human labels,
 immutable tag definitions/rules и logistic baseline на basic-raw features.

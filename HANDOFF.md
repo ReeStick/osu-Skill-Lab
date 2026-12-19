@@ -29,11 +29,16 @@
 | `inspect-circle-windows` | Offline кандидаты в джампы, стримы и spaced streams по локальным окнам. Границы, расстояния, углы и покрытие |
 | `inspect-gameplay` | Offline фактические отношения интервалов, знаковые повороты, head/exit geometry, slider traversal, upstream movement |
 | `inspect-segments` | Offline локальные агрегаты по временному диапазону/окнам, занятость, промежутки, визуальный контекст по `--include-visual` |
-| `inspect-visual` | Offline scheduled head visibility, плотность и geometric disk overlaps с таймкодами |
+| `inspect-visual` | Offline scheduled head visibility, overlap голов, путей и хвостов слайдеров с таймкодами |
+| `inspect-official` | Explicit .NET 10 reference 2026.1204.0: Reading и strains, score-dependent lazer PP; `--store` сохраняет новые scalar snapshots |
+| `inspect-pattern-candidates` | Offline исследование v2: jump, linear_jump, stream/spaced_stream, bursts, cutstream, slider_jump с локальным контекстом |
 
 Измерения сегментов доступны через CLI. API возвращает `difficulty_snapshots`
-с версиями, SR/aim/speed/flashlight и статусом. Reading 2026, PP, автоматические
-теги, поиск участков на сайте и обмен коллекциями остаются в плане.
+с версиями, SR/aim/speed/flashlight и статусом. Миграция 0008 поддерживает
+дополнительно Reading и отдельные PP snapshots при явном сохранении через CLI.
+Gameplay/segment/visual v2 поддерживают EZ/HR/HD/DT/HT и постоянный clock rate.
+Автоматический запуск engine 2026 в runtime, выдача PP в UI, автоматические
+теги, поиск участков и обмен коллекциями остаются в плане.
 
 ## Как продолжать
 
@@ -44,19 +49,27 @@
    BPM и длина серии по отдельности не определяют stream или jump.
 3. Первый срез M3.1 реализован. Прочитать [runtime contract](docs/architecture/difficulty-runtime.md)
    и [сопоставление engine](docs/experiments/2026-12-19-difficulty-provider.md).
-   Следующий engine-срез — актуальный official Reading и отдельные PP scenarios.
-   По уточнению владельца от 2026-12-20 сначала расширить базис измерений.
+   [Current official engine](docs/architecture/current-engine.md) добавляет
+   Reading, aim/speed/reading object strains и PP для заданных lazer score
+   scenarios. Версии пакета, клиента и серверного расчёта osu! различаются.
+   Применение миграции и сосуществование старых и новых результатов проверены
+   в изолированном PostgreSQL. Следующая интеграция engine требует работы с runtime.
 4. Effective geometry и первый исследовательский поиск реализованы.
    [Эксперимент](docs/experiments/2026-12-19-spaced-stream-research.md)
    выявил пропуски строгого spacing-фильтра. [Исследование окон](docs/experiments/2026-12-19-circle-windows.md)
    воспроизвело смешение с джампами на 260 BPM. [Новые измерения](docs/architecture/gameplay-measurements.md)
    охватывают локальный ритм, порядок углов и слайдеры.
    [Сегменты и визуальный контекст](docs/architecture/local-segments.md)
-   реализованы для NoMod 1×. Ближайший шаг — mods/rate, продолжение visual
-   coverage и локальная нагрузка с учётом состояния.
-   Владелец отложил подбор конкретных порогов джампов/стримов. Учесть
-   отношение ритмов (например 1,5 и 2) и позднее сопоставить с official
-   difficulty/PP. На Cry Thunder уже выявлен пропуск из-за порога угла. Массовое
-   обучение и сбор ручных меток отложены.
+   реализованы с mods/rate, scheduled slider trace/tail context и decayed
+   состоянием нагрузки. [Исследование v2](docs/experiments/2026-12-20-pattern-v2.md)
+   проверило новые группы и три независимых указания на время. Выявлены пропуски
+   линейных джампов с разворотами, граничной частоты и более сложных cutstreams.
+   Отношения ритмов (например 1,5 и 2) остаются измерениями для исследования.
+   Собранные указания на уровне карты не доказывают локальную классификацию.
+   Массовое обучение и сбор ручных меток отложены.
+5. Следующий пункт TASKS — версионированное хранение сегментов, поиск совместных
+   условий и таймлайн в `/lab`. Учесть частичное coverage, identity input/context,
+   временные входы и CPU workers. Публичные автоматические теги требуют отдельной
+   проверки качества. После этого проверить обмен коллекциями.
 
 Для исполнения пунктов 3 и 4 использовать [пошаговую инструкцию M3](docs/milestones/003-engine-and-patterns.md).

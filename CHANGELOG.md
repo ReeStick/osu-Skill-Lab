@@ -6,6 +6,10 @@
 
 ### Added
 
+- `inspect-pattern-candidates` v2 с таймкодами, локальными интервалами,
+  геометрией дуг, bursts, cutstream и wide slider-involved transitions.
+  Исследовательские кандидаты и coverage доступны в offline JSONL.
+
 - `inspect-official` для official 2026.1204.0 с Reading, локальными object
   strains и PP для заданного score context. Миграция 0008 и явное сохранение
   новых difficulty/performance snapshots.

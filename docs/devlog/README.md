@@ -28,6 +28,7 @@
 - [2026-12-20 — Локальные сегменты, занятость времени и видимость голов](2026-12-20-local-segments.md).
 - [2026-12-20 — Mods, clock rate, следы слайдеров и состояние нагрузки](2026-12-20-playback-context.md).
 - [2026-12-20 — Current official engine, strains, score PP](2026-12-20-current-engine.md).
+- [2026-12-20 — Pattern v2 и независимые фрагменты](2026-12-20-pattern-v2.md).
 
 ## Шаблон
 

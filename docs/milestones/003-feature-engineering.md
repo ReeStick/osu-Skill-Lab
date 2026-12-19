@@ -1,6 +1,6 @@
 # M3 — Feature Engineering и расширяемые теги
 
-Status: In progress; versioned NoMod difficulty and offline effective geometry implemented
+Status: In progress; versioned difficulty, offline gameplay and local pattern research implemented
 Date: 2026-10-26
 
 Scope refined 2026-12-19: ADR-0012, общий каталог и объяснимый поиск по участкам.
@@ -22,13 +22,19 @@ Scope refined 2026-12-19: ADR-0012, общий каталог и объясни�
 - [x] Offline circle-series detector с versioned parameters, совместными
   фильтрами и synthetic contrast cases, smoke локального корпуса.
 - [x] Измерять серии по интервалам в мс независимо от записи BPM у кругов.
+- [x] Offline gameplay/segment/visual v2 с fixed mods/rate, slider trace/tail
+  context и decayed load; pattern v2 проверен на новых группах. Исследование
+  выявило пропуски на независимых указаниях на время.
+  [Отчёт](../experiments/2026-12-20-pattern-v2.md).
 - [ ] Проверить spaced-stream candidates на независимых публичных фрагментах;
   effective geometry, контрпримеры и сравнение с BPM/SR baseline.
 - [ ] Каталог с evidence по участкам и переходом в checksum-verified preview.
 - [x] Выбрать и проверить ревизии для первого NoMod difficulty adapter; reading отсутствует в standard этого порта.
 - [x] Реализовать provider provenance/identity и typed difficulty migration.
-- [ ] Проверить официальный актуальный reading-capable engine и score-dependent performance.
-- [ ] Проверить mods/score scenarios, components и отсутствие тихой подмены версии.
+- [x] Проверить актуальный reading-capable engine и score-dependent performance
+  через отдельный .NET 10 reference. [Контракт](../architecture/current-engine.md).
+- [x] Проверить поддерживаемые mods/score scenarios, components и coexistence
+  версий на явном CLI и в PostgreSQL. Автоматический runtime 2026 — будущая интеграция.
 - [ ] Подключить registry/profile planner с versioned dependencies и capability checks.
 - [x] Offline timing/geometry provider на базе official effective positions, synthetic tests.
 - [ ] Первый детерминированный тег: definition revision, scope/evidence и sparse coverage semantics.
