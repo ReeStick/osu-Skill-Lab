@@ -13,6 +13,10 @@
 
 ## Как выполнять
 
+Состояние шага 4.5 обновлено по [исследованию локальных окон](../experiments/2026-12-19-circle-windows.md).
+Есть NoMod-прототип и сверка на уровне difficulty. Открыта независимая
+проверка границ и ошибочных совпадений, в том числе на слайдерных переходах.
+
 1. Перед первым изменением сверить `git status --short`, `git log -3 --oneline`,
    [TASKS](../../TASKS.md), [ADR-0004](../adr/0004-versioned-metric-families.md),
    [ADR-0012](../adr/0012-evidence-based-skill-analysis.md) и последний devlog.

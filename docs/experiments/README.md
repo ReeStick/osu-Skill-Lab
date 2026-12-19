@@ -2,6 +2,7 @@
 
 - [Difficulty provider и численная сверка](2026-12-19-difficulty-provider.md).
 - [Effective geometry и поиск spaced streams](2026-12-19-spaced-stream-research.md).
+- [Джампы и стримы в локальных окнах, выборка 6–7★ и сверка с голосами](2026-12-19-circle-windows.md).
 
 Здесь фиксируем гипотезы, эксперименты и границы применимости результатов.
 

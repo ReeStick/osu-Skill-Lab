@@ -15,7 +15,8 @@ uv run --locked osu-skill-lab inspect-intervals data/unpacked_osu_maps --recursi
 `inspect-patterns` воспроизводит прежний эксперимент с интервалами 1/4 доли.
 Для нормализованных расстояний и stacking доступен `inspect-geometry`
 с [локальным .NET reference](tests/reference/README.md).
-Классификация stream/jump пока в плане.
+`inspect-circle-windows` находит участки, похожие на джампы, стримы и
+spaced streams, и возвращает таймкоды и измерения. [Разбор карт 6–7★ с рисунком](docs/experiments/2026-12-19-circle-windows.md).
 
 Новые upload и batch import сохраняют `difficulty_snapshots`: SR, aim,
 speed, flashlight, slider_factor, max_combo по закреплённому rosu-pp 4.0.1
