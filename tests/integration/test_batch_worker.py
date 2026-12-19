@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from osu_skill_lab.application.batches import BatchRequest, BatchService
 from osu_skill_lab.application.mirror_import import MirrorImportService
+from osu_skill_lab.application.preparation import pipeline_identity
 from osu_skill_lab.application.service import (
     AnalysisProcessUnavailableError,
     AnalysisService,
@@ -24,6 +25,7 @@ from osu_skill_lab.application.service import (
 from osu_skill_lab.config import Settings
 from osu_skill_lab.infrastructure import job_repository
 from osu_skill_lab.infrastructure.database import Database
+from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult
 from osu_skill_lab.infrastructure.hinamizawa import HinamizawaClient
 from osu_skill_lab.infrastructure.job_models import AnalysisBatch, AnalysisJob
 from osu_skill_lab.infrastructure.models import AnalysisResult, BeatmapInput, BeatmapSource
@@ -78,6 +80,78 @@ def broker_url() -> str:
 
 def request(*ids: int) -> BatchRequest:
     return BatchRequest.model_validate({"items": [{"beatmap_id": item} for item in ids]})
+
+
+async def test_batch_and_upload_share_completed_snapshot(
+    database: Database, cpu: ProcessPoolExecutor, data: bytes, broker_url: str
+) -> None:
+    data = (
+        data.replace(b",ignored,ignored,ignored,", b",0,0,100,")
+        .replace(b",5,ignored,missing-hitsound.wav", b",5,0")
+        .replace(b",ignored,ignored,missing.wav", b"")
+        .replace(b",2600,missing-sample.wav", b",2600")
+    )
+    analyses = AnalysisService(database, cpu)
+
+    async def chunks() -> AsyncIterator[bytes]:
+        yield data
+
+    upload = await analyses.analyze_stream(chunks())
+    assert upload.record.difficulty_snapshots[0].status == "complete"
+    batch = await BatchService(database).submit(request(123), uuid4())
+    api = client(data, [])
+    worker = ImportWorker(database, MirrorImportService(api, analyses))
+    queue_name = "test." + uuid4().hex
+    try:
+        async with RabbitBroker(broker_url, queue_name=queue_name) as broker:
+            try:
+                # Simulate dispatcher delivery after the job was queued.
+                await broker.publish(batch.items[0].id)
+                message = await broker.receive()
+                assert message is not None
+                await worker.process(JobMessage.model_validate_json(message.body).item_id)
+                await message.ack()
+            finally:
+                await broker.queue.delete(if_unused=False, if_empty=False)
+        view = await BatchService(database).get(batch.id)
+        assert view is not None and view.items[0].analysis_id == upload.record.id
+        stored = await analyses.get_analysis(upload.record.id)
+        assert (
+            stored is not None and stored.difficulty_snapshots == upload.record.difficulty_snapshots
+        )
+        async with database.session() as session:
+            assert await session.scalar(select(func.count()).select_from(DifficultyResult)) == 1
+    finally:
+        await api.close()
+
+
+async def test_pending_basic_batch_keeps_its_original_profile(
+    database: Database, cpu: ProcessPoolExecutor, data: bytes
+) -> None:
+    batch = await BatchService(database).submit(request(123), uuid4())
+    algorithm, parser, configuration = pipeline_identity()
+    async with database.session() as session, session.begin():
+        await session.execute(
+            update(AnalysisBatch)
+            .where(AnalysisBatch.id == batch.id)
+            .values(
+                algorithm_version=algorithm,
+                parser_version=parser,
+                configuration_sha256=configuration,
+            )
+        )
+    api = client(data, [])
+    analyses = AnalysisService(database, cpu)
+    try:
+        await ImportWorker(database, MirrorImportService(api, analyses)).process(batch.items[0].id)
+        view = await BatchService(database).get(batch.id)
+        assert view is not None
+        analysis_id = view.items[0].analysis_id
+        assert analysis_id is not None
+        record = await analyses.get_analysis(analysis_id)
+        assert record is not None and record.difficulty_snapshots == ()
+    finally:
+        await api.close()
 
 
 def metadata(ids: list[int], data: bytes) -> dict[str, object]:

@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from osu_skill_lab.application.mirror_import import MirrorImportService
-from osu_skill_lab.application.preparation import pipeline_identity
+from osu_skill_lab.application.preparation import full_pipeline_identity, pipeline_identity
 from osu_skill_lab.application.service import (
     AnalysisBusyError,
     AnalysisInputError,
@@ -76,7 +76,7 @@ class ImportWorker:
 
     async def _execute(self, job: ClaimedJob) -> None:
         try:
-            if job.identity != pipeline_identity():
+            if job.identity not in (pipeline_identity(), full_pipeline_identity()):
                 await self._fail(
                     job, "pipeline_version_mismatch", "Job requires a different pipeline"
                 )
@@ -92,6 +92,7 @@ class ImportWorker:
                 job.beatmap_id,
                 expected_sha256=job.expected_sha256,
                 before_analysis=pin,
+                include_difficulty=job.identity == full_pipeline_identity(),
             )
             async with self.database.session() as session, session.begin():
                 if await job_repository.pin_source(

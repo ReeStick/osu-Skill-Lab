@@ -58,6 +58,7 @@ class AnalysisService:
         chunks: AsyncIterable[bytes],
         *,
         source: SourceReceipt | None = None,
+        include_difficulty: bool = True,
     ) -> SaveAnalysisOutcome:
         try:
             self._tokens.get_nowait()
@@ -74,7 +75,9 @@ class AnalysisService:
             loop = asyncio.get_running_loop()
             try:
                 # No files are written. Only compact metadata/results return from the CPU process.
-                future = loop.run_in_executor(self.executor, prepare_analysis, bytes(data))
+                future = loop.run_in_executor(
+                    self.executor, prepare_analysis, bytes(data), include_difficulty
+                )
                 try:
                     prepared = await asyncio.shield(future)
                 except asyncio.CancelledError:

@@ -15,7 +15,7 @@ from osu_skill_lab.application.batches import (
     BatchRequest,
     BatchView,
 )
-from osu_skill_lab.application.preparation import pipeline_identity
+from osu_skill_lab.application.preparation import full_pipeline_identity
 from osu_skill_lab.infrastructure.job_models import AnalysisBatch, AnalysisJob
 
 LEASE_SECONDS = 90
@@ -99,7 +99,7 @@ async def submit(session: AsyncSession, request: BatchRequest, key: UUID) -> Bat
     )
     if (active or 0) + len(request.items) > MAX_ACTIVE_JOBS:
         raise BatchCapacityError("Active batch item capacity is full")
-    algorithm, parser, config = pipeline_identity()
+    algorithm, parser, config = full_pipeline_identity()
     batch = AnalysisBatch(
         id=uuid4(),
         idempotency_key=key,

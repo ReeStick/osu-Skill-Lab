@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from osu_skill_lab.analysis.difficulty import DIFFICULTY_CONFIGURATION
 from osu_skill_lab.application.contracts import SaveAnalysisOutcome
 from osu_skill_lab.application.service import AnalysisService
 from osu_skill_lab.application.sources import MirrorError, SourceReceipt
@@ -44,7 +45,7 @@ class MirrorImportService:
         self._tokens: asyncio.Queue[None] = asyncio.Queue(maxsize=max_in_flight)
         for _ in range(max_in_flight):
             self._tokens.put_nowait(None)
-        self._cache: OrderedDict[int, CachedImport] = OrderedDict()
+        self._cache: OrderedDict[tuple[int, bool], CachedImport] = OrderedDict()
 
     async def import_id(
         self,
@@ -52,6 +53,7 @@ class MirrorImportService:
         *,
         expected_sha256: str | None = None,
         before_analysis: Callable[[SourceReceipt], Awaitable[None]] | None = None,
+        include_difficulty: bool = True,
     ) -> SaveAnalysisOutcome:
         try:
             self._tokens.get_nowait()
@@ -92,7 +94,8 @@ class MirrorImportService:
                         "mirror_checksum_mismatch",
                         "Mirror metadata differs from a recent official checksum observation",
                     )
-                cached = self._cache.get(beatmap_id)
+                cache_key = (beatmap_id, include_difficulty)
+                cached = self._cache.get(cache_key)
                 if (
                     cached is not None
                     and cached.expires_at > time.monotonic()
@@ -105,8 +108,8 @@ class MirrorImportService:
                         )
                     record = await self.analyses.get_analysis(cached.result_id)
                     if record is not None:
-                        if beatmap_id in self._cache:
-                            self._cache.move_to_end(beatmap_id)
+                        if cache_key in self._cache:
+                            self._cache.move_to_end(cache_key)
                         return SaveAnalysisOutcome(record, False)
                 downloaded = await self.api.download(metadata, expected_sha256=expected_sha256)
                 if before_analysis is not None:
@@ -115,14 +118,24 @@ class MirrorImportService:
                 async def chunks() -> AsyncIterator[bytes]:
                     yield downloaded.data
 
-                outcome = await self.analyses.analyze_stream(chunks(), source=downloaded.receipt)
-                self._cache[beatmap_id] = CachedImport(
+                outcome = await self.analyses.analyze_stream(
+                    chunks(), source=downloaded.receipt, include_difficulty=include_difficulty
+                )
+                # Permit retry after a transient native calculation failure.
+                if include_difficulty and any(
+                    snapshot.status == "failed"
+                    and snapshot.configuration == DIFFICULTY_CONFIGURATION
+                    for snapshot in outcome.record.difficulty_snapshots
+                ):
+                    self._cache.pop(cache_key, None)
+                    return outcome
+                self._cache[cache_key] = CachedImport(
                     outcome.record.id,
                     downloaded.receipt.source_md5.hex(),
                     downloaded.receipt.source_sha256.hex(),
                     time.monotonic() + self.api.cache_ttl,
                 )
-                self._cache.move_to_end(beatmap_id)
+                self._cache.move_to_end(cache_key)
                 while len(self._cache) > 256:
                     self._cache.popitem(last=False)
                 return outcome

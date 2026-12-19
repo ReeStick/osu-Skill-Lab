@@ -862,6 +862,7 @@ dependencies = [
     { name = "numpy" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "rosu-pp-py" },
     { name = "scikit-learn" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "uvicorn" },
@@ -886,6 +887,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2,<3" },
     { name = "pydantic", specifier = ">=2.10,<3" },
     { name = "pydantic-settings", specifier = ">=2.7,<3" },
+    { name = "rosu-pp-py", specifier = "==4.0.2" },
     { name = "scikit-learn", specifier = ">=1.5,<2" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36,<2.1" },
     { name = "uvicorn", specifier = ">=0.34,<1" },
@@ -1228,6 +1230,44 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/74/26/2fbeedb218a787a5eea551c7532cac4e009f83d689dd2faa0d0353473f86/python_dotenv-1.2.4.tar.gz", hash = "sha256:f0d53e69935a851c0dcc78f3ab7aaccd8cabef0b92382b576b824212902873c0", size = 60824, upload-time = "2026-10-01T05:36:10Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl", hash = "sha256:42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc", size = 23266, upload-time = "2026-10-01T05:36:08.633Z" },
+]
+
+[[package]]
+name = "rosu-pp-py"
+version = "4.0.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/03/7f/4c694e79653f9d5a9007d27f491ceb46225889baf4b365c5f10cc06b0753/rosu_pp_py-4.0.2.tar.gz", hash = "sha256:6653c66ff031de3f4ee3a93e74257ecfd0b0a9c6389f940af0adb211efa7fde5", size = 40788, upload-time = "2026-04-22T22:17:29.897Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0c/28/c52abafb6c5d4fd44f47740527a2343a0e62e0ee5e3de440b388e585b15f/rosu_pp_py-4.0.2-cp312-cp312-macosx_10_12_x86_64.whl", hash = "sha256:4aef996abe802c77bc564d8fdc770fb07bfb0fc1ed21ffb2eddc75adb589fd49", size = 599083, upload-time = "2026-04-22T22:16:32.054Z" },
+    { url = "https://files.pythonhosted.org/packages/c9/3a/b52cb8bbd48f5f1d6b6072b3144baa81a2810dc2967b8550faf78aab9d01/rosu_pp_py-4.0.2-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:eb9356c5e639c3549c6aa91b653aa0fcf49570e43a63470125f962e97941bb1d", size = 561538, upload-time = "2026-04-22T22:16:41.063Z" },
+    { url = "https://files.pythonhosted.org/packages/c2/2f/dabd3c9cb9aa5732915146e96cc20a0d5658749d26af2946a451667e3dc3/rosu_pp_py-4.0.2-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:76df4005fd232e13b96f873a8e078f7455b88bdcb8b78c42193cf68fc344ee4c", size = 582749, upload-time = "2026-04-22T22:17:04.29Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/07/66d0dda4a19ae5c19ab52e56fe3ee2b385a834b7da242c506e3f731f80fe/rosu_pp_py-4.0.2-cp312-cp312-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:a52137b90658fc6cd3b549d545e9c28fbb9d66634ae57586f91b8e8c19a7774b", size = 599341, upload-time = "2026-04-22T22:16:36.495Z" },
+    { url = "https://files.pythonhosted.org/packages/bf/80/67e4d10250bba8859f65fc7c69a46670eac223981db60b21bd323c80d965/rosu_pp_py-4.0.2-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:8b3b266f460ed44e983d43fd65d339875a982d76ac44a78b6da9a00ab0b03261", size = 612527, upload-time = "2026-04-22T22:16:50.278Z" },
+    { url = "https://files.pythonhosted.org/packages/3c/23/38f4b775543aafc30c66f957b98a5207718485ceb069df0ba065f71d8b98/rosu_pp_py-4.0.2-cp312-cp312-musllinux_1_1_aarch64.whl", hash = "sha256:0cdbb7a27725a77e34bdd66f568a7d80825a0141abe4154b8210351a1be38aaf", size = 759718, upload-time = "2026-04-22T22:16:43.684Z" },
+    { url = "https://files.pythonhosted.org/packages/09/48/6c4c278ad62fa98d8c9887c08a2ff4edd220d284fc708b467757db81da53/rosu_pp_py-4.0.2-cp312-cp312-musllinux_1_1_armv7l.whl", hash = "sha256:f3400fd1ec44dc0f97f28c1e79a20af308db296097e20cf21e52b68fc9f9b839", size = 876294, upload-time = "2026-04-22T22:16:59.969Z" },
+    { url = "https://files.pythonhosted.org/packages/00/88/dba563f14dfcdd81b706766163d2569e451331dcd611e0512a5fe7374efb/rosu_pp_py-4.0.2-cp312-cp312-musllinux_1_1_x86_64.whl", hash = "sha256:d9f82e86b603cb026f310b1862164e5b073d1ac9468440be4d4ac31572ce5716", size = 825844, upload-time = "2026-04-22T22:16:23.076Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/67/a480a83b1db73157a9d998cd432f4d7f1e68ae3eacae56785d887eae9dc0/rosu_pp_py-4.0.2-cp312-cp312-win_amd64.whl", hash = "sha256:d2134900068e3820411e6252f16df578986a55fbeee06a9b0efbb574b3cd54ce", size = 504120, upload-time = "2026-04-22T22:17:31.9Z" },
+    { url = "https://files.pythonhosted.org/packages/44/3e/118f81295557e3ab038ccdcb1f42c5f6400ec148cf589939928df460e387/rosu_pp_py-4.0.2-cp312-cp312-win_arm64.whl", hash = "sha256:400a399c8e132473f982dee7ca68b9d6bfac1a7f682966bea8a4e5869cac102c", size = 476610, upload-time = "2026-04-22T22:17:01.472Z" },
+    { url = "https://files.pythonhosted.org/packages/95/fa/f242b515f946ddd2e8c756827e3549354d69fc4788e283281f28d985e0a9/rosu_pp_py-4.0.2-cp313-cp313-macosx_10_12_x86_64.whl", hash = "sha256:87c21bf9962ced1de5fc956c2313cd4908009a90ffbd5999b14d1fe21cc82abf", size = 598765, upload-time = "2026-04-22T22:17:05.586Z" },
+    { url = "https://files.pythonhosted.org/packages/34/eb/440da0a4d88381f2f7a5194b6feaac85d08c50abf62f92422942dd3af7b0/rosu_pp_py-4.0.2-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:a52ee75538878958ceff118665e897ddbd4b875927c070490c252a2ac157846b", size = 560896, upload-time = "2026-04-22T22:17:17.129Z" },
+    { url = "https://files.pythonhosted.org/packages/86/59/8856b1cf1cfe1c0d196a433d5f9c70eb2a522348392f8fd17ce1e57de460/rosu_pp_py-4.0.2-cp313-cp313-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:bb1e7f866456b737b71038a27061e4049b24f47436b23a7437d5dea05bb0ba9e", size = 582422, upload-time = "2026-04-22T22:16:51.424Z" },
+    { url = "https://files.pythonhosted.org/packages/8b/06/180e7a0db5ab63d3273327c7c44a957860399df887787213b2084d502068/rosu_pp_py-4.0.2-cp313-cp313-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:422b76ce153899de22a91253bf6b4d65ba23e3099a34ac9a6393a47dd01fcd9b", size = 598789, upload-time = "2026-04-22T22:17:07.079Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/ca/ec273a93ad9c4ed3e1f57e431a9cd586c7ff5abc303e1a6d37be1f2da0f4/rosu_pp_py-4.0.2-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:549f1901e72966299847ad8eadbccecb7a6c01a037f14141dcdeb0e1deea6cc2", size = 612229, upload-time = "2026-04-22T22:17:02.607Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/3f/e9bf122050d8e0d3fdc4adb129d80eac65af20a0e0c5e414bfa687024858/rosu_pp_py-4.0.2-cp313-cp313-musllinux_1_1_aarch64.whl", hash = "sha256:e481c5e12a8ef3977655f2128d850a68cb4c5f08e0f6580960e6cf4bf6ffe44c", size = 759604, upload-time = "2026-04-22T22:17:08.52Z" },
+    { url = "https://files.pythonhosted.org/packages/df/87/59860c8e0053904db4330780a8cbf0a17ae2d943f0ad467400536069d38c/rosu_pp_py-4.0.2-cp313-cp313-musllinux_1_1_armv7l.whl", hash = "sha256:03cd7aa18eca78aa2367fc97eef7d1ccea25a85a4e3842f4bc20b47ef3c7cc05", size = 875788, upload-time = "2026-04-22T22:16:54.196Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/3c/3c02fb3157cea616a9446a9541f42aa4a7b80c31c9a54ab7a63906d1fdeb/rosu_pp_py-4.0.2-cp313-cp313-musllinux_1_1_x86_64.whl", hash = "sha256:a773ff909393b45a824eb7b08dafc61e50d686e1163fd363ab7d81401d93ab9e", size = 825471, upload-time = "2026-04-22T22:16:33.789Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/68/405126fb952bfcdf67d174c70d8085a2ff138253e5760da015ec5392fa2c/rosu_pp_py-4.0.2-cp313-cp313-win_amd64.whl", hash = "sha256:07892550b24e4ab2cb9b44eebb40a462b78bfa61f2dd7a9b49c91e32b0cc372a", size = 503856, upload-time = "2026-04-22T22:17:25.456Z" },
+    { url = "https://files.pythonhosted.org/packages/30/fd/fefc50c2a7c1092a270b03d93acedb24465f7fc4162d977e57f8d6b40a4b/rosu_pp_py-4.0.2-cp313-cp313-win_arm64.whl", hash = "sha256:a3f43e57b622cfd14a063efd2a9f175c6d3f660d1ccbdbf7ac91e68b884c2865", size = 476288, upload-time = "2026-04-22T22:16:47.417Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/6d/079a57c8fde6f9e141e502e3a8702412756a6c2e9e5577f3438f92960b23/rosu_pp_py-4.0.2-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:2d2e69c1f2dc874469aed581bdf65d57f1fbab8f62d99dd7b40be30b3ab0c958", size = 599295, upload-time = "2026-04-22T22:16:37.967Z" },
+    { url = "https://files.pythonhosted.org/packages/db/bb/4eb7fd1129ab4d9cfc97543a52859a7029aa23ce6a00217e4e11b0bdab9e/rosu_pp_py-4.0.2-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:0b4f1d257e661caf7f9b3920b9948d52544152f1f75b1435757932b05fa3bbdb", size = 561674, upload-time = "2026-04-22T22:17:19.974Z" },
+    { url = "https://files.pythonhosted.org/packages/55/97/00839b7593b656a709dfff6651b561af219bc2e35c88ca8f2f8862e17131/rosu_pp_py-4.0.2-cp314-cp314-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:0c6c651884e696afb67e242ba80c20a700c60272600ca113ee73b1d3c76f8d60", size = 581343, upload-time = "2026-04-22T22:16:30.565Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/02/f9182d8c0a72483ce907170a69988470083fb514546a580c4913d9309ebc/rosu_pp_py-4.0.2-cp314-cp314-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:98b871d62525e5397aa5ad2788e970ac0a2182be7456b51343045b418db2a163", size = 599727, upload-time = "2026-04-22T22:16:35.298Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/f0/745cd5c2ec4078f67441c7f579cd0d5f0567b96771b4dfb5c488068d9bcf/rosu_pp_py-4.0.2-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:4582029ef6a20a93a5c1997b94dab16fbdc2078c2c8d98fd428dae259eb046b7", size = 611582, upload-time = "2026-04-22T22:17:11.131Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/70/4cdf166b5efa0b2b4eb40f6c1c5a416cba507a1c3418fb9e6a66b6922515/rosu_pp_py-4.0.2-cp314-cp314-musllinux_1_1_aarch64.whl", hash = "sha256:db4be1312365bf7a7643078a91e95004f09fe102f7415d415432d7d12b43b0ab", size = 758657, upload-time = "2026-04-22T22:16:45.25Z" },
+    { url = "https://files.pythonhosted.org/packages/55/36/4336b28e33a6829f6b0696cd45195f002759f0bb99544bb8fdab49cc8c6f/rosu_pp_py-4.0.2-cp314-cp314-musllinux_1_1_armv7l.whl", hash = "sha256:2ace5eaff3944c0f890d3eb9645898976400af83b4d34097329622540c93d262", size = 876850, upload-time = "2026-04-22T22:17:26.737Z" },
+    { url = "https://files.pythonhosted.org/packages/13/f5/96819f76b67889922d43946eab2e6ef0e115e2321a92fb8cd31b0bb7bf1e/rosu_pp_py-4.0.2-cp314-cp314-musllinux_1_1_x86_64.whl", hash = "sha256:564ecfe11cb823b8241036794ad4d804c5eda1d63f9262b43902533d686f58ae", size = 824892, upload-time = "2026-04-22T22:16:39.644Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/b7/ff7eb2ddbb538f9fe848787e1fd3e2cbe6e1ea07353285a95bcfdda760f5/rosu_pp_py-4.0.2-cp314-cp314-win_amd64.whl", hash = "sha256:165e092be005b3189840adbed90fa5c833e1e279052883afc6a275ed294e2183", size = 503272, upload-time = "2026-04-22T22:17:12.59Z" },
+    { url = "https://files.pythonhosted.org/packages/54/f7/e6f776d76da939b30bf3ed447f211613187fefac3c6ada79c63ac840347b/rosu_pp_py-4.0.2-cp314-cp314-win_arm64.whl", hash = "sha256:9480e99f49003e9a2c679d7d1b533b909372c2a9ec62d3ba2029a283456736ea", size = 475128, upload-time = "2026-04-22T22:16:42.21Z" },
 ]
 
 [[package]]
