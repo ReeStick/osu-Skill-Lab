@@ -1,5 +1,9 @@
 # Эволюция difficulty/pp-метрик
 
+Уточнение 2026-12-19: [ADR-0012](../adr/0012-evidence-based-skill-analysis.md)
+разрешает первый offline исследовательский детектор до подключения внешнего
+engine. Для внешнего расчёта требования provenance/identity ниже обязательны.
+
 Status: Accepted design; difficulty/pp integration not implemented
 Date: 2026-10-25
 

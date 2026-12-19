@@ -18,6 +18,7 @@
 - [2026-10-26 — Runtime queue и worker capacity](2026-10-26-runtime-worker-concurrency.md).
 - [2026-10-26 — Гибридный workbench разметки](2026-10-26-label-workbench.md).
 - [2026-10-26 — Передача контекста в новый чат](2026-10-26-chat-handoff.md).
+- [2026-12-19 — Переориентация анализа скиллсетов](2026-12-19-skill-analysis-direction.md).
 
 ## Шаблон
 

@@ -6,6 +6,10 @@
 
 ### Added
 
+- Offline `inspect-patterns`: серии кругов с quarter-beat intervals, временными
+  границами и совместными фильтрами по длине, BPM и median raw spacing.
+  Результаты JSONL содержат версию, параметры и SHA-256 исходника.
+
 - Основной `/lab` переработан вокруг выбранной карты: локальный preview с checksum,
   playback/seek/speed/audio, теги и отдельная последовательная проверка тега.
 - Полный paginated/search каталог совместимых анализов. Предыдущие аналитика,

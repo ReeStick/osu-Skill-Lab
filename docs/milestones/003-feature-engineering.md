@@ -1,7 +1,9 @@
 # M3 — Feature Engineering и расширяемые теги
 
-Status: In progress; CPU runtime queue/concurrency implemented, engine/tags pending
+Status: In progress; CPU runtime and offline circle-series detector implemented
 Date: 2026-10-26
+
+Scope refined 2026-12-19: ADR-0012, общий каталог и объяснимый поиск по участкам.
 
 ## Принятый объём
 
@@ -14,6 +16,11 @@ Date: 2026-10-26
 
 - [x] Runtime queue и отдельный CPU worker: configurable capacity 1..32, default 1.
 - [x] Общий queue для разных capacities, bounded prefetch/import/CPU slots и recovery tests.
+- [x] Offline circle-series detector с versioned parameters, совместными
+  фильтрами и synthetic contrast cases, smoke локального корпуса.
+- [ ] Проверить spaced-stream candidates на независимых публичных фрагментах;
+  effective geometry, контрпримеры и сравнение с BPM/SR baseline.
+- [ ] Каталог с evidence по участкам и переходом в checksum-verified preview.
 - [ ] Выбрать точные engine/binding/upstream revisions и проверить coverage компонентов, включая reading.
 - [ ] Реализовать provider provenance/identity и миграции typed difficulty/performance.
 - [ ] Проверить mods/score scenarios, components и отсутствие тихой подмены версии.

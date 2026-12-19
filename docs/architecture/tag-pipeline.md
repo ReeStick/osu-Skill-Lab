@@ -3,6 +3,10 @@
 Status: Accepted tag/feature design; CPU execution foundation implemented, tag runtime/schema pending
 Date: 2026-10-26
 
+Приоритеты уточнены 2026-12-19 в [ADR-0012](../adr/0012-evidence-based-skill-analysis.md):
+offline исследования паттернов и поиск по участкам, затем интеграция
+версионированных результатов. Контракт provider/tag registry сохраняется.
+
 Владелец расширил M3: official difficulty/pp с компонентами — первый источник,
 затем собственные признаки и теги по timing points, опорным точкам/геометрии
 слайдеров и будущим ML-методам. Ориентир — около 30 s обработки одной карты;

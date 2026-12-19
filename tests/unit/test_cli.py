@@ -80,3 +80,32 @@ def test_inspect_rejects_missing_files_and_empty_directory(
     assert json.loads(capsys.readouterr().err)["error"]
     assert main(["inspect-osu", str(tmp_path)]) == 1
     assert "contains no .osu" in capsys.readouterr().err
+
+
+def test_inspect_patterns_reports_matching_segments_and_continues_after_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "series.osu").write_text(
+        "osu file format v14\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\n"
+        "OverallDifficulty:8\nSliderMultiplier:1.4\nSliderTickRate:1\n"
+        "[TimingPoints]\n0,500,4,0,0,100,1,0\n"
+        "[HitObjects]\n0,0,0,1,0\n50,0,125,1,0\n100,0,250,1,0\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "bad.osu").write_bytes(b"invalid")
+    assert main(["inspect-patterns", str(tmp_path), "--min-spacing-px", "40"]) == 1
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    assert report["matches"][0]["end_ms"] == 250
+    assert report["query"]["min_spacing_px"] == 40
+    assert report["algorithm_version"] == "quarter-beat-circle-series/1"
+    assert json.loads(captured.err)["error"]["code"] == "invalid_header"
+
+    assert main(["inspect-patterns", str(tmp_path / "series.osu"), "--min-notes", "4"]) == 0
+    assert json.loads(capsys.readouterr().out)["matches"] == []
+
+
+def test_inspect_patterns_rejects_invalid_query(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["inspect-patterns", str(tmp_path), "--min-bpm", "nan"])
+    assert exc.value.code == 2

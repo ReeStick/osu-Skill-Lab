@@ -15,6 +15,9 @@
 - [0009 — Общая runtime queue и мощность worker](0009-worker-concurrency.md),
   заменяет ограничение worker capacity в пункте 6 ADR-0007.
 - [0010 — Гибридный интерфейс разметки и baseline](0010-hybrid-label-workbench.md).
+- [0011 — Карта и разметка](0011-map-first-workbench.md).
+- [0012 — Анализ скиллсетов по измеряемым паттернам](0012-evidence-based-skill-analysis.md),
+  уточняет направление ADR-0004/0008/0010/0011.
 
 ## Шаблон
 

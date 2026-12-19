@@ -1,5 +1,22 @@
 # Текущее состояние
 
+## 2026-12-19 — Переориентация аналитики
+
+- [x] ADR-0012 и план общего каталога, глубоких skill definitions, evidence
+  по участкам и обмена коллекциями.
+- [x] Offline `inspect-patterns`: quarter-beat circle series, границы,
+  длина, BPM, spacing и совместные условия поиска на одной серии.
+- [x] Synthetic contrast cases против basic-raw/1 и smoke 33 локальных .osu.
+- [ ] Проверить official difficulty/port revision и реализовать provenance.
+- [ ] Effective gameplay geometry и проверенный spaced-stream detector;
+  публичные примеры, контрпримеры и независимая оценка.
+- [ ] Versioned segment storage, worker integration, поиск и таймлайн в /lab.
+- [ ] Импорт/экспорт коллекций в целевой клиент, проверка identities.
+
+Развитие массовой разметки и logistic baseline отложено. Старые workbench
+и данные сохранены. Детектор сейчас offline, в raw coordinates.
+Контракт: [skill-analysis](docs/architecture/skill-analysis.md), [ADR-0012](docs/adr/0012-evidence-based-skill-analysis.md).
+
 ## 2026-11-01 — Карта и простая разметка
 
 - [x] Новый `/lab`: коллекция, проверка одного тега, optimistic undo.
@@ -269,8 +286,9 @@ On-demand file import выделяется отдельно после пров�
 
 До gameplay-признаков M3 нужны effective timing/SV, slider traversal,
 нормализация координат, stacking и mods; текущие измерения намеренно raw.
-Первый срез M3 — выбрать и проверить актуальный difficulty engine, реализовать
-контракт ADR-0004 и сопоставление upstream полей; затем собственные признаки.
+После первого offline детектора следующий срез M3 — выбрать и проверить
+актуальный difficulty engine, реализовать контракт ADR-0004 и сопоставление
+upstream полей; затем gameplay-признаки и проверка определений.
 Подготовлен контракт tag registry/compute budget по ADR-0008. Timing/geometry tags
 получат определения и тесты. Logistic baseline раннего M4 уже работает, но качество
 skill classification на реальных данных ещё не установлено.
@@ -292,5 +310,5 @@ skill classification на реальных данных ещё не устано
 - После освобождения входа новый анализ требует upload либо повторного GET точных байтов;
   доступность исторической версии на сайте не гарантируется.
 
-Решения: [ADR](docs/adr/README.md). Исследований пока нет:
+Решения: [ADR](docs/adr/README.md). Исследовательские проверки:
 [experiments](docs/experiments/README.md). История: [devlog](docs/devlog/README.md).

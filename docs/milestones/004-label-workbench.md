@@ -3,6 +3,11 @@
 Status: первый срез реализован; полный M4 открыт.
 Scope change: владелец разрешил UI/разметку до завершения difficulty engine M3.
 
+2026-12-19 (ADR-0012): массовая разметка и ML отложены. Workbench сохранён для
+точечного исследовательского ревью. Критерии основного M4 — проверяемые
+определения глубоких скиллсетов, объяснимый поиск, независимая оценка ошибок
+и файловый обмен подборками. См. [ROADMAP](../../ROADMAP.md).
+
 - [x] Локальный `/lab`, создание immutable definitions, yes/no/unsure и undo.
 - [x] Человеческие решения отделены от версий правил и model scores.
 - [x] Preview готовых raw features в Web Worker, threshold использует кеш оценок.
@@ -11,8 +16,9 @@ Scope change: владелец разрешил UI/разметку до зав�
 - [x] CPU process, bounded training admission и корректная отмена HTTP.
 - [x] PostgreSQL migration/lineage, portable artifacts/hash guards и Compose volume.
 - [x] Целевые CPU/PostgreSQL/JS тесты и сценарий в Chrome, включая мобильную ширину.
-- [ ] Реальная human разметка, независимый grouped test и анализ ошибок.
-- [ ] Подтверждённая полезность признаков/калибровка/качество, UI latency benchmark.
+- [ ] Независимые публичные примеры, контрпримеры, grouped test и анализ ошибок.
+- [ ] Подтверждённая полезность признаков, качество поиска, UI latency benchmark.
+- [ ] Сбор и импорт/экспорт подборок по checksum, проверка совместимости клиента.
 - [ ] Массовые tag providers, расширенные признаки и difficulty components M3.
 
 Контракт: [label-workbench](../architecture/label-workbench.md),
