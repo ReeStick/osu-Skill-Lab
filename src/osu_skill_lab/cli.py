@@ -98,7 +98,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     official.add_argument(
         "--store", action="store_true", help="Persist scalar snapshots in configured database"
     )
-    for command in (gameplay, segments, visual, official):
+    candidates = commands.add_parser(
+        "inspect-pattern-candidates", help="Research circle and slider pattern candidates v2"
+    )
+    candidates.add_argument("source", type=Path)
+    candidates.add_argument("--recursive", action="store_true")
+    candidates.add_argument("--reference-dll", type=Path, required=True)
+    for command in (gameplay, segments, visual, official, candidates):
         command.add_argument("--mods", default="NM", help="Comma-separated EZ, HD, HR, DT, HT")
         command.add_argument("--clock-rate", type=float)
     patterns = commands.add_parser(
@@ -119,6 +125,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "inspect-segments",
         "inspect-gameplay",
         "inspect-official",
+        "inspect-pattern-candidates",
     }:
         try:
             playback = PlaybackContext.from_names(args.mods, args.clock_rate)
@@ -136,6 +143,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.perfect_score,
             args.score_json,
             args.store,
+        )
+    if args.command == "inspect-pattern-candidates":
+        return _inspect_osu(
+            source,
+            recursive=args.recursive,
+            reference_dll=args.reference_dll,
+            pattern_candidates=True,
+            playback=playback,
         )
     if args.command == "inspect-visual":
         try:
@@ -269,6 +284,7 @@ def _inspect_osu(
     visual: bool = False,
     anchor_range: TimeRange | None = None,
     playback: PlaybackContext = NOMOD,
+    pattern_candidates: bool = False,
 ) -> int:
     try:
         if source.is_dir():
@@ -298,7 +314,16 @@ def _inspect_osu(
             with path.open("rb") as file:
                 data = file.read(limits.max_file_bytes + 1)
             beatmap = parse_osu(data, limits=limits)
-            if visual and reference_dll is not None:
+            if pattern_candidates and reference_dll is not None:
+                from osu_skill_lab.analysis.pattern_candidates import measure_pattern_candidates
+                from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
+
+                report = asdict(
+                    measure_pattern_candidates(
+                        beatmap, inspect_gameplay(data, beatmap, reference_dll, playback)
+                    )
+                )
+            elif visual and reference_dll is not None:
                 from osu_skill_lab.infrastructure.reference_geometry import inspect_visual
 
                 report = asdict(
