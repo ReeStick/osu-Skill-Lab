@@ -47,7 +47,7 @@ Extends: ADR-0004, ADR-0007
    или обучения ML в M3 автоматически не разрешает постоянное хранение maps.
 
 Подробные семантика, предлагаемые таблицы и критерии:
-[tag-pipeline](../architecture/tag-pipeline.md).
+[???????? ????????](../architecture/catalogue-segments.md).
 
 ## Alternatives
 

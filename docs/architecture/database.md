@@ -13,9 +13,8 @@ download bytes и версии metadata adapter, отдельно от офиц�
 таблиц разметки, правил и model lineage. `0007_difficulty` добавляет difficulty
 snapshots; `0008_official_performance` — score-dependent performance snapshots.
 `0009_segments` добавляет segment snapshots, typed windows и отдельные
-candidate spans. Итого 17 предметных таблиц, без исходников.
-Обмен коллекциями не создаёт постоянных таблиц. [Segment contract](catalogue-segments.md),
-[collection exchange](collection-exchange.md).
+candidate spans. 0010_map_skills хранит историческое ранжирование, 0011_map_skill_coverage — покрытие нот для текущих тегов.
+[Контракт каталога](catalogue-segments.md).
 Решение о временном входе и компактных результатах:
 [ADR-0003](../adr/0003-transient-inputs-compact-results.md).
 
@@ -228,29 +227,15 @@ Download provider и официальный checksum verification
 без payload JSON/source bytes/object arrays. Job rows содержат последнее состояние,
 не журнал попыток. Контракт: [batch-processing](batch-processing.md).
 
-## Проект M3: измерения и теги
+## Классификация
 
-Для M3 принята архитектура typed difficulty/performance/custom feature families
-и отдельного каталога tag definitions/bundles с реляционными assignments.
-Разреженное хранение назначений требует учитывать coverage/status run: отсутствие
-строки не означает, что тег вычислен и не назначен. Model/config/definition revisions
-не перезаписывают старые результаты. Новые теги не требуют отдельного столбца;
-новые числовые measurements вводятся миграциями в своём семействе.
-Это проект автоматического pipeline, не существующие таблицы providers/assignments.
-Ранний workbench ниже реализует отдельный каталог human definitions и решений.
-Поля/identity и будущие stage timings:
-[tag-pipeline](tag-pipeline.md), [ADR-0008](../adr/0008-extensible-tags-and-compute-budget.md).
+Миграция 0011 добавляет map_skill_coverage с числом уникальных нот, долей,
+числом и максимальной длиной участков. Версия и порог находятся в
+segment_snapshots.configuration; пустой успешный расчёт означает отсутствие
+кандидатов. Старая map_skills хранит историческое ранжирование по переходам.
+Контракт нового каталога — [catalogue-segments](catalogue-segments.md).
 
-## Ранний M4: разметка и модели
-
-`0006_label_lab` добавляет `lab_tags`, `lab_label_events`, `lab_rules`, `lab_models`,
-`lab_model_examples`. Определения и версии immutable через API, label events
-append-only. Связи с точным input/analysis и label event позволяют воспроизвести
-состав train/validation. Признаки остаются типизированными колонками результатов.
-`lab_rules.specification` — второй JSONB конфигурации, ограниченный 8192 bytes;
-он содержит recipe/нормализацию либо model reference, не measured feature vectors.
-Model weights/preprocessing хранятся отдельными JSON artifacts до 64 KiB с
-SHA-256 в БД. Compose volume и PostgreSQL нужно резервировать совместно.
-Таблицы пока не служат automatic tag-run registry или постоянным prediction cache.
-Полный контракт: [label-workbench](label-workbench.md),
-[ADR-0010](../adr/0010-hybrid-label-workbench.md).
+Таблицы lab_tags, lab_label_events, lab_rules, lab_models, lab_model_examples
+и существующие artifacts оставлены как исторические данные миграции 0006.
+Ручная разметка, правила и обучение удалены из runtime. Прежняя схема
+и контракт доступны в Git до 061cb07.

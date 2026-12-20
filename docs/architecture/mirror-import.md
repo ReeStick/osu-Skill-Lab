@@ -89,6 +89,6 @@ Jobs и shared provider budgets реализованы в [batch-processing](bat
 parser input, 429 capacity/cooldown, 502 invalid response/body, 503 unavailable/
 unresolved, 504 timeout. Ошибки CPU/БД используют существующий analysis contract.
 
-Проверки и живой импорт: [devlog](../devlog/2026-10-25-hinamizawa-import.md).
+Проверки и живой импорт: ??????? Git ?? 061cb07.
 Следующий сценарий: [batch-import](batch-import.md), решение:
 [ADR-0006](../adr/0006-mirror-batch-import.md).

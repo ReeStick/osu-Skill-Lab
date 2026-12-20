@@ -1,6 +1,6 @@
 # Эволюция difficulty/pp-метрик
 
-Уточнение 2026-12-19: [ADR-0012](../adr/0012-evidence-based-skill-analysis.md)
+Уточнение 2026-12-19: [???????? ????????](catalogue-segments.md)
 допускает локальные исследования до подключения внешнего
 engine. Для внешнего расчёта требования provenance/identity ниже обязательны.
 
@@ -39,7 +39,7 @@ combo, misses, slider judgements и stable/lazer/classic semantics вычисл�
 Определяемые tags — отдельный categorical contract, не универсальная feature
 таблица: definitions/bundles и assignments со ссылками на versioned measurements.
 Будущие timing/slider geometry/ML providers, мягкий budget 30 s и GPU capability
-описаны в [tag-pipeline](tag-pipeline.md), решение:
+описаны в [???????? ????????](catalogue-segments.md), решение:
 [ADR-0008](../adr/0008-extensible-tags-and-compute-budget.md).
 
 ## Происхождение и идентичность расчёта

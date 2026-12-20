@@ -83,6 +83,6 @@ profile. [Difficulty runtime](difficulty-runtime.md) описывает выбо
 Registry tag definitions, stage DAG и GPU dispatch пока проектируются.
 Будущие providers подключаются к независимому обработчику job; отдельные resource
 очереди появятся при первом работающем GPU/ином stage, не заранее.
-30 s остаются мягким ориентиром [tag-pipeline](tag-pipeline.md), не новым timeout.
+30 s остаются мягким ориентиром [???????? ????????](catalogue-segments.md), не новым timeout.
 Ни ускорение, ни линейное масштабирование, ни latency на большой библиотеке пока
-не измерены. Проверенные сценарии: [devlog](../devlog/2026-10-26-runtime-worker-concurrency.md).
+не измерены. Проверенные сценарии: ??????? Git ?? 061cb07.

@@ -135,4 +135,4 @@ change и signed turns. Режим `--summary-only` возвращает map-lev
 Python. Перед интеграцией в backend определить runtime provider, версии,
 ограниченный набор scalar/segment outputs и coverage для поиска. Mods/rate,
 reading, локальные strains и PP остаются последующими срезами.
-[Результаты проверки](../experiments/2026-12-20-gameplay-measurements.md).
+историческом отчёте (Git 061cb07).
