@@ -237,7 +237,12 @@ async def save_analysis(session: AsyncSession, candidate: PreparedAnalysis) -> S
     if snapshot is not None:
         created = await difficulty_repository.save_snapshot(session, input_id, snapshot) or created
     if segment is not None:
-        created = await segment_repository.save_snapshot(session, input_id, segment) or created
+        created = (
+            await segment_repository.save_snapshot(
+                session, input_id, segment, candidate.features.head_object_count
+            )
+            or created
+        )
     record = await get_analysis(session, result_id)
     if record is None:
         raise RuntimeError("Saved analysis is not visible")

@@ -188,9 +188,9 @@ def inspect_catalogue(
         upstream_revision=UPSTREAM_REVISION,
         package_version=PACKAGE_VERSION,
     )
-    from osu_skill_lab.analysis.skill_patterns import measure_skill_patterns
+    from osu_skill_lab.analysis.skill_patterns import catalogue_patterns
 
-    detector = measure_pattern_candidates if legacy else measure_skill_patterns
+    detector = measure_pattern_candidates if legacy else catalogue_patterns
     return segments, detector(beatmap, gameplay)
 
 

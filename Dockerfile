@@ -27,7 +27,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:/usr/share
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libicu72 libgssapi-krb5-2 libssl3 libstdc++6 zlib1g && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home app
-RUN mkdir -p /var/lib/osu-skill-lab/models && chown app:app /var/lib/osu-skill-lab/models
 COPY --from=builder /app/.venv /app/.venv
 COPY --from=mcr.microsoft.com/dotnet/runtime:8.0-bookworm-slim /usr/share/dotnet /usr/share/dotnet
 COPY --from=geometry-builder /output /app/reference

@@ -33,7 +33,7 @@ def controls() -> list[tuple[str, bytes, dict[str, list[tuple[float, float]]]]]:
             [*types, "spaced_" + name],
         )
     circles("triangular jumps", [(40, 40), (420, 40), (250, 330)] * 4, 160, ["jump"])
-    circles("axis reversal", [(40, 140), (360, 140)] * 5, 201, ["linear_jump"])
+    circles("axis reversal", [(40, 140), (360, 140)] * 5, 201, ["jump", "linear_jump"])
     circles("slow taps", [(40, 140), (70, 140)] * 6, 400, [])
     circles(
         "isolated cut",
@@ -42,13 +42,14 @@ def controls() -> list[tuple[str, bytes, dict[str, list[tuple[float, float]]]]]:
         ["stream"],
     )
     examples[-1][2]["cutstream"] = [(1160, 1560)]
-    # Three consecutive broad slider exits.
+    # Four consecutive broad slider exits.
     text = (
         HEADER
         + "40,80,1000,2,0,L|68:80,1,28\n430,80,1250,2,0,L|402:80,1,28\n"
-        + "40,80,1500,2,0,L|68:80,1,28\n430,80,1750,1,0\n"
+        + "40,80,1500,2,0,L|68:80,1,28\n430,80,1750,2,0,L|402:80,1,28\n"
+        + "40,80,2000,1,0\n"
     )
-    examples.append(("slider sequence", text.encode(), {"slider_jump": [(1000, 1750)]}))
+    examples.append(("slider sequence", text.encode(), {"slider_jump": [(1000, 2000)]}))
     return examples
 
 
@@ -59,11 +60,7 @@ def evaluate_controls(reference: Path) -> dict[str, tuple[int, int, int]]:
         if snapshot.status != "complete":
             raise ValueError(snapshot.error_code)
         for k in counts:
-            predictions = [
-                (p.start_ms, p.end_ms)
-                for p in snapshot.candidates
-                if p.candidate == k and (k != "slider_jump" or p.note_count >= 3)
-            ]
+            predictions = [(p.start_ms, p.end_ms) for p in snapshot.candidates if p.candidate == k]
             tp, fp, fn, *_ = interval_metrics(predictions, truth.get(k, []))
             a, b, c = counts[k]
             counts[k] = (a + tp, b + fp, c + fn)

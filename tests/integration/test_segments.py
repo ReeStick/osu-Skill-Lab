@@ -1,6 +1,7 @@
 import asyncio
 import os
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -8,10 +9,12 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from osu_skill_lab.application.osu_metadata import OsuMetadata
 from osu_skill_lab.application.preparation import PreparedAnalysis, prepare_analysis
 from osu_skill_lab.application.segment_preparation import segment_identity
 from osu_skill_lab.config import Settings
 from osu_skill_lab.infrastructure.analysis_repository import save_analysis
+from osu_skill_lab.infrastructure.osu_repository import save_match
 from osu_skill_lab.infrastructure.segment_models import (
     SegmentCandidate,
     SegmentResult,
@@ -67,27 +70,74 @@ async def test_upload_search_same_window_and_timeline(
             assert len(report["windows"]) > 1 and report["candidates"]
             assert (await client.get(f"/lab/api/analyses/{old_id}/segments")).json() is None
             assert (await client.get(timeline + "?identity_sha256=" + "f" * 64)).json() is None
-            search = "/lab/api/segments/search"
-            count = (await client.get(search, params={"min_notes": 10})).json()
-            assert count["covered_maps"] == 1 and count["catalogue_maps"] == 2
-            assert count["rows"][0]["evidence"]["note_count"] >= 10
-            spacing = (await client.get(search, params={"min_head_spacing_radii": 5})).json()
-            assert len(spacing["rows"]) == 1
-            combo = (
-                await client.get(search, params={"min_notes": 10, "min_head_spacing_radii": 5})
+            assert all(p["note_count"] >= 5 for p in report["candidates"])
+            card = (await client.get(f"/lab/api/analyses/{analysis_id}")).json()
+            assert card["current_identity"] == report["identity_sha256"]
+            assert any(s["skill"] == "jump" for s in card["versions"][0]["skills"])
+            assert (await client.get("/lab/api/catalogue")).json()["rows"] == []
+            now = datetime.now(UTC)
+            async with sessions() as session, session.begin():
+                await save_match(
+                    session,
+                    result["beatmap"]["input_id"],
+                    OsuMetadata(
+                        123,
+                        456,
+                        result["beatmap"]["md5"],
+                        "Verified",
+                        "Artist",
+                        "Mapper",
+                        7,
+                        "Difficulty",
+                        "ranked",
+                        now,
+                        now,
+                    ),
+                )
+            page = (
+                await client.get(
+                    "/lab/api/catalogue",
+                    params={
+                        "q": "Mapper",
+                        "skill": "jump",
+                        "min_ar": 0,
+                        "max_od": 10,
+                    },
+                )
             ).json()
-            assert combo["rows"] == []
-            candidate = (
-                await client.get(search, params={"candidate": "jump", "min_notes": 5})
-            ).json()
-            hit = candidate["rows"][0]
-            assert hit["row"]["analysis_id"] == analysis_id
-            assert hit["evidence"] in report["candidates"]
-            assert hit["identity_sha256"] == report["identity_sha256"]
+            assert page["covered_maps"] == 1
+            assert page["rows"][0]["analysis_id"] == analysis_id
+            assert page["rows"][0]["sr"] is not None
+            assert all(s["coverage"] >= 0.2 for s in page["rows"][0]["tags"])
             assert (
-                await client.get(search, params={"candidate": "jump", "min_visible_heads": 1})
+                await client.get(
+                    "/lab/api/catalogue",
+                    params={
+                        "skill": "jump",
+                        "min_sr": 100,
+                    },
+                )
+            ).json()["rows"] == []
+            assert (
+                await client.get(
+                    "/lab/api/catalogue",
+                    params={
+                        "skill": "jump",
+                        "min_ar": 10,
+                        "max_ar": 1,
+                    },
+                )
             ).status_code == 422
-            assert (await client.get(search, params={"min_rate": "NaN"})).status_code == 422
+            legacy = prepare_analysis(data, True, reference, True)
+            assert isinstance(legacy, PreparedAnalysis)
+            async with sessions() as session, session.begin():
+                await save_analysis(session, legacy)
+            card = (await client.get(f"/lab/api/analyses/{analysis_id}")).json()
+            assert len(card["versions"]) == 2
+            assert any(
+                "classification_version" not in v["snapshot"]["configuration"]
+                for v in card["versions"]
+            )
             assert (await client.post("/analyses", content=data)).status_code == 200
 
 
@@ -128,59 +178,3 @@ async def test_recover_failed_and_preserve_versioned_rows(
         assert await session.scalar(select(func.count()).select_from(SegmentCandidate)) == 2 * len(
             original.candidates
         )
-
-
-async def test_skill_ranking_and_history(
-    migrated_engine: AsyncEngine, database_settings: Settings, reference: Path
-) -> None:
-    app = create_app(database_settings.model_copy(update={"segment_reference_dll": reference}))
-    data = input_map()
-    sessions = async_sessionmaker(migrated_engine, expire_on_commit=False)
-    legacy = prepare_analysis(data, True, reference, True)
-    assert isinstance(legacy, PreparedAnalysis) and legacy.segment_snapshot
-    async with sessions() as session, session.begin():
-        await save_analysis(session, legacy)
-    async with app.router.lifespan_context(app):
-        app.state.database.session_factory.configure(bind=migrated_engine)
-        async with httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://test"
-        ) as client:
-            url = "/lab/api/skills/search"
-            assert (await client.get(url, params={"skill": "jump"})).json()["covered_maps"] == 0
-            ids = []
-            for title in ("a", "b"):
-                response = await client.post("/analyses", content=data + b"\n//" + title.encode())
-                assert response.status_code == 201
-                ids.append(response.json()["id"])
-            original = await client.post("/analyses", content=data)
-            ids.append(original.json()["id"])
-            params = {"skill": "jump", "limit": "1"}
-            page = (await client.get(url, params=params)).json()
-            assert page["covered_maps"] == 3
-            found = []
-            while True:
-                [hit] = page["rows"]
-                found.append(hit["row"]["analysis_id"])
-                assert hit["coverage"] > 0 and hit["score"] > 0
-                t = (
-                    await client.get(
-                        f"/lab/api/analyses/{found[-1]}/segments",
-                        params={"identity_sha256": hit["identity_sha256"]},
-                    )
-                ).json()
-                assert hit["evidence"] in t["candidates"]
-                if not page["next_cursor"]:
-                    break
-                page = (
-                    await client.get(url, params={**params, "cursor": page["next_cursor"]})
-                ).json()
-            assert found == sorted(ids)
-            assert (await client.get(url, params={"skill": "reading"})).status_code == 422
-            assert (await client.get(url, params={"skill": "stream"})).json()["rows"]
-            old = (
-                await client.get(
-                    f"/lab/api/analyses/{ids[-1]}/segments",
-                    params={"identity_sha256": legacy.segment_snapshot.identity_sha256},
-                )
-            ).json()
-            assert old["configuration"]["pattern_version"].endswith("/2")

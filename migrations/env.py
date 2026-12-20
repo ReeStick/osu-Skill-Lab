@@ -30,6 +30,8 @@ from osu_skill_lab.infrastructure.models import (  # noqa: F401
 )
 from osu_skill_lab.infrastructure.performance_models import PerformanceResult  # noqa: F401
 from osu_skill_lab.infrastructure.segment_models import (  # noqa: F401
+    MapSkill,
+    MapSkillCoverage,
     SegmentCandidate,
     SegmentResult,
     SegmentWindow,

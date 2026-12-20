@@ -10,13 +10,17 @@ from osu_skill_lab.analysis.pattern_candidates import (
     RULE,
     PatternReport,
     PatternSpan,
+    _head_distances,
     _ranges,
+    _rate,
     _span,
+    _turns,
     measure_pattern_candidates,
 )
 from osu_skill_lab.analysis.patterns import ANCHOR_TOLERANCE
 
 VERSION = "gameplay-pattern-candidates/3"
+CATALOGUE_VERSION = "gameplay-pattern-candidates/6"
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +34,93 @@ class SkillRule:
 
 
 SKILL_RULE = SkillRule()
+
+
+@dataclass(frozen=True, slots=True)
+class JumpRule:
+    min_spacing_radii: float = 3.5
+    min_velocity_radii_per_second: float = 12
+    min_rate: float = 3
+    min_wide_fraction: float = 0.75
+    min_median_turn_deg: float = 60
+
+
+JUMP_RULE = JumpRule()
+
+
+def catalogue_patterns(beatmap: ParsedBeatmap, report: GameplayReport) -> PatternReport:
+    """Five-note patterns, including slower wide snap aim sequences."""
+    baseline = measure_skill_patterns(beatmap, report)
+    spans = [s for s in baseline.spans if s.candidate not in {"jump", "linear_jump"}]
+    cuts = {s.cut_target_ms for s in spans if s.candidate == "cutstream"}
+    for run in tapping_runs(report):
+        if run[-1].to_kind == "slider":
+            run = run[:-1]
+        if len(run) < 4:
+            continue
+        distances = _head_distances(run)
+        if _rate(run) >= RULE.base.stream_min_rate:
+            for i in range(2, len(run) - 2):
+                peak = distances[i]
+                side = max(distances[i - 2 : i] + distances[i + 1 : i + 3])
+                turns = _turns(run[i - 2 : i]) + _turns(run[i + 1 : i + 3])
+                if (
+                    0 < side < RULE.base.long_step_radii
+                    and peak >= side * RULE.cut_spacing_ratio
+                    and peak - side >= SKILL_RULE.cut_min_rise_radii
+                    and len(turns) == 2
+                    and max(abs(a) for a in turns) <= RULE.arc_max_turn_deg
+                    and run[i].end_ms not in cuts
+                ):
+                    spans.append(
+                        _span(
+                            report,
+                            run[i - 2 : i + 3],
+                            "cutstream",
+                            cut_target_ms=run[i].end_ms,
+                            cut_ratio=peak / side,
+                        )
+                    )
+                    cuts.add(run[i].end_ms)
+        wide = [
+            d >= JUMP_RULE.min_spacing_radii
+            and 1000 * d / t.onset_interval_ms >= JUMP_RULE.min_velocity_radii_per_second
+            for d, t in zip(distances, run, strict=True)
+        ]
+        jump_windows = []
+        for i in range(len(run) - 3):
+            window = run[i : i + 4]
+            turns = _turns(window)
+            jump_windows.append(
+                _rate(window) >= JUMP_RULE.min_rate
+                and sum(wide[i : i + 4]) >= 4 * JUMP_RULE.min_wide_fraction
+                and bool(turns)
+                and median(abs(a) for a in turns) >= JUMP_RULE.min_median_turn_deg
+            )
+        for first, last in _ranges(jump_windows, 4):
+            spans.append(_span(report, run[first:last], "jump"))
+        axial = [
+            wide[i]
+            and wide[i + 1]
+            and t.signed_circle_turn_deg is not None
+            and min(abs(t.signed_circle_turn_deg), 180 - abs(t.signed_circle_turn_deg))
+            <= SKILL_RULE.axis_tolerance_deg
+            for i, t in enumerate(run[1:])
+        ]
+        for first, last in _ranges(axial, 2):
+            rows = run[first:last]
+            if len(rows) >= 4 and _rate(rows) >= JUMP_RULE.min_rate:
+                spans.append(_span(report, rows, "linear_jump"))
+    return replace(
+        baseline,
+        algorithm_version=CATALOGUE_VERSION,
+        spans=tuple(
+            sorted(
+                (s for s in spans if s.note_count >= 5),
+                key=lambda s: (s.start_ms, s.end_ms, s.candidate),
+            )
+        ),
+    )
 
 
 def tapping_runs(report: GameplayReport) -> Iterator[list[Transition]]:

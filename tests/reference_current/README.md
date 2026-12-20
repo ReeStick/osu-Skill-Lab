@@ -18,9 +18,3 @@ uv run --locked osu-skill-lab inspect-official example.osu --reference-dll $dll 
 Сценарий `--score-json` принимает ровно поля great, ok, meh, miss, max_combo,
 large_tick_hit, large_tick_miss, slider_tail_hit. См.
 [контракт](../../docs/architecture/current-engine.md).
-
-`--collection-probe <fresh-realm-directory> <stable-source-directory> [...]`
-используется тестом `tests/unit/test_collection_file.py`. Он вызывает
-реальные LegacyImportManager и LegacyCollectionImporter из того же пакета,
-проверяет распознавание source folder, импорт MD5 и merge в свежий Realm.
-Тест создаёт свои временные каталоги и не требует установленной игры.

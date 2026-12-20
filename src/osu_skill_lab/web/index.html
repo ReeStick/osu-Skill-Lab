@@ -1,355 +1,76 @@
 <!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>Коллекция · osu! Skill Lab</title>
-    <link rel="icon" href="/lab/assets/favicon.svg" />
-    <link rel="stylesheet" href="/lab/assets/lab.css" />
-    <script type="module" src="/lab/assets/lab.js"></script>
-  </head>
-  <body>
-    <header class="topbar">
-      <a class="brand" href="/lab"
-        >skill<span>lab</span><small>osu!standard</small></a
-      >
-      <div class="top-actions">
-        <a href="/lab/research">Исследование ↗</a
-        ><button id="theme" aria-label="Переключить тему">Тема</button>
-      </div>
-    </header>
-    <nav class="navigation" aria-label="Режим работы">
-      <button id="browse-mode" aria-pressed="true">Коллекция</button
-      ><button id="review-mode" aria-pressed="false">Проверка тега</button
-      ><span id="connection" role="status">Подключаемся…</span>
-    </nav>
-    <main class="workspace">
-      <div class="workbench">
-        <div class="eyebrow">ВЫБРАННАЯ КАРТА / NO MOD</div>
-        <h1 id="selected-title">Твоя коллекция карт</h1>
-        <p id="selected-subtitle">
-          Добавь .osu, чтобы посмотреть карту и отметить её особенности.
-        </p>
-        <section id="player" aria-label="Предпросмотр карты">
-          <div class="playfield">
-            <canvas
-              id="map-canvas"
-              aria-label="Предпросмотр объектов osu!standard"
-            ></canvas>
-            <div id="preview-empty">
-              <strong>Посмотри карту перед разметкой</strong>
-              <p>
-                Выбери соответствующий .osu. Исходники на сервере не хранятся.
-              </p>
-              <button id="attach-map">Открыть .osu для просмотра</button>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>osu! Skill Lab</title>
+  <link rel="icon" href="/lab/assets/favicon.svg">
+  <link rel="stylesheet" href="/lab/assets/lab.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="/lab">osu! Skill Lab</a>
+  <details id="import">
+    <summary class="button">+ Добавить карту</summary>
+    <div class="import-form">
+      <form id="import-id"><label>Beatmap ID <input name="id" type="number" min="1" max="1000000000000" required></label><button>Импорт</button></form>
+      <label class="button">Загрузить .osu <input id="upload-files" type="file" accept=".osu" hidden></label>
+      <p id="import-status" role="status"></p>
+    </div>
+  </details>
+</header>
+<main>
+  <form id="filters">
+    <label class="search">Поиск<input name="q" placeholder="Название, исполнитель, маппер"></label>
+    <fieldset><legend>★ SR</legend><input name="min_sr" type="number" min="0" step="0.1" placeholder="От" aria-label="Минимальный SR"><span>—</span><input name="max_sr" type="number" min="0" step="0.1" placeholder="До" aria-label="Максимальный SR"></fieldset>
+    <fieldset><legend>AR</legend><input name="min_ar" type="number" min="0" max="10" step="0.1" placeholder="От" aria-label="Минимальный AR"><span>—</span><input name="max_ar" type="number" min="0" max="10" step="0.1" placeholder="До" aria-label="Максимальный AR"></fieldset>
+    <fieldset><legend>OD</legend><input name="min_od" type="number" min="0" max="10" step="0.1" placeholder="От" aria-label="Минимальный OD"><span>—</span><input name="max_od" type="number" min="0" max="10" step="0.1" placeholder="До" aria-label="Максимальный OD"></fieldset>
+    <label>Скиллсет<select id="family"><option value="">Любой</option><option value="jump">Jumps</option><option value="stream">Streams</option><option value="burst">Bursts</option></select></label>
+    <label>Подтип<select id="subtype" disabled><option value="">Любой</option></select></label>
+    <button class="primary">Найти</button>
+  </form>
+  <p id="catalogue-status" class="muted" role="status"></p>
+  <div class="layout">
+    <section aria-label="Каталог">
+      <div id="map-list"></div>
+      <button id="more" hidden>Показать ещё</button>
+    </section>
+    <section class="card" id="card">
+      <p id="card-status" role="status">Выбери сложность в каталоге.</p>
+      <div id="map-detail" hidden>
+        <h1 id="map-title"></h1>
+        <p id="map-meta" class="muted"></p>
+        <p id="map-stats" class="stats"></p>
+        <p id="analysis-status" class="muted"></p>
+        <h2>Скиллсеты</h2>
+        <div id="skills"></div>
+        <details id="comparison" hidden>
+          <summary>Сравнить версии</summary>
+          <label>Предыдущий расчёт<select id="version"></select></label>
+          <div id="version-result"></div>
+        </details>
+        <details id="preview">
+          <summary>Предпросмотр карты</summary>
+          <section id="player" aria-label="Предпросмотр">
+            <div class="playfield">
+              <canvas id="map-canvas" aria-label="Объекты карты"></canvas>
+              <div id="preview-empty"><button id="attach-map">Загрузить исходник</button><button id="local-preview">Выбрать .osu</button></div>
+              <span id="preview-mode" hidden>NM · приближённый просмотр</span>
             </div>
-            <span id="preview-mode" hidden
-              >NM · автопрохождение · приближённо</span
-            >
-          </div>
-          <div class="timeline">
-            <canvas
-              id="density"
-              aria-label="Плотность объектов по времени"
-            ></canvas
-            ><input
-              id="seek"
-              type="range"
-              min="0"
-              max="1"
-              value="0"
-              step="1"
-              aria-label="Позиция воспроизведения"
-              disabled
-            />
-          </div>
-          <div class="play-controls">
-            <button id="play" class="primary" disabled>▶ Смотреть</button
-            ><button id="back" disabled aria-label="Назад на пять секунд">
-              −5 с</button
-            ><button id="forward" disabled aria-label="Вперёд на пять секунд">
-              +5 с</button
-            ><span id="time">— / —</span
-            ><label class="speed"
-              >Скорость
-              <select id="speed">
-                <option value="0.5">0.5×</option>
-                <option value="0.75">0.75×</option>
-                <option value="1" selected>1×</option>
-                <option value="1.5">1.5×</option>
-              </select></label
-            >
-          </div>
-          <div class="source-controls">
-            <button id="attach-audio" disabled>Добавить аудио</button
-            ><span id="audio-status">Музыка — отдельным файлом</span
-            ><button id="replace-source" disabled>Другой файл</button>
-          </div>
-          <p id="preview-status" class="hint" role="status">
-            Файл для просмотра сверяется с checksum выбранной карты.
-          </p>
-          <input id="preview-file" type="file" accept=".osu" hidden /><input
-            id="audio-file"
-            type="file"
-            accept="audio/*"
-            hidden
-          />
-        </section>
-        <section id="segment-panel" aria-label="Локальные измерения карты">
-          <div class="section-heading">
-            <h2>Участки карты</h2>
-            <select id="timeline-kind" aria-label="Тип участка">
-              <option value="windows">Измерения</option>
-              <option value="candidates">Кандидаты паттернов</option>
-            </select>
-          </div>
-          <p id="segment-status" class="hint" role="status">Выбери карту</p>
-          <div id="segment-content" hidden>
-            <canvas
-              id="segment-chart"
-              aria-label="Плотность целей и выбранный участок"
-            ></canvas>
-            <p id="segment-detail" class="hint" aria-live="polite"></p>
-            <div class="section-heading">
-              <button id="segment-prev" aria-label="Предыдущие участки">
-                ←
-              </button>
-              <span id="segment-page"></span>
-              <button id="segment-next" aria-label="Следующие участки">
-                →
-              </button>
+            <div class="timeline"><canvas id="density"></canvas><input id="seek" type="range" min="0" max="1" step="1" value="0" disabled aria-label="Позиция"></div>
+            <div class="play-controls">
+              <button id="play" disabled>▶ Смотреть</button><button id="back" disabled>−5 с</button><button id="forward" disabled>+5 с</button><span id="time">— / —</span>
+              <label>Скорость<select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select></label>
             </div>
-            <div id="segment-list" class="segment-list"></div>
-          </div>
-        </section>
-        <section id="browse-panel">
-          <div class="section-heading">
-            <h2>Что здесь нужно уметь?</h2>
-            <button id="new-tag">+ Новый тег</button>
-          </div>
-          <p class="hint">
-            Отметь выраженные навыки. Неотмеченный тег не считается
-            отрицательным примером.
-          </p>
-          <div id="tags" class="tags" aria-label="Теги карты"></div>
-          <p id="tag-description" class="hint">
-            Определения тегов доступны при выборе и фокусе.
-          </p>
-        </section>
-        <section id="review-panel" hidden>
-          <div class="review-heading">
-            <h2>Есть ли здесь…</h2>
-            <select id="review-tag" aria-label="Проверяемый тег"></select
-            ><button id="review-new-tag">+ Новый тег</button>
-          </div>
-          <p id="review-description" class="hint"></p>
-          <p id="review-current">Ещё не оценено</p>
-          <div class="decisions">
-            <button id="yes" class="primary">1 · Есть</button
-            ><button id="no">2 · Нет</button
-            ><button id="unsure">3 · Не уверен</button>
-          </div>
-          <p class="hint">
-            После сохранения — следующая карта. Пропуск не меняет разметку.
-          </p>
-          <button id="clear-label">Снять решение</button>
-        </section>
-        <div class="decision-footer">
-          <button id="undo" disabled>↶ Отменить</button
-          ><span id="save-status" role="status" aria-live="polite"
-            >Выбери карту</span
-          ><button id="next" class="primary" disabled>Следующая →</button>
-        </div>
-        <details class="details">
-          <summary>О карте и точности просмотра</summary>
-          <p class="hint">
-            Предпросмотр учитывает AR, CS, timing и SV; кривые приближены.
-            Stacking, slider ticks, hitsounds и моды не реализованы.
-            Предпросмотр не заменяет lazer при проверке сложных наложений.
-          </p>
-          <a id="osu-link" target="_blank" rel="noopener" hidden
-            >Открыть страницу osu! ↗</a
-          >
-          <p class="hint">
-            Ссылка построена по ID из файла. Версии difficulty доступны через
-            API анализа, score-dependent PP — через отдельный CLI.
-          </p>
-          <dl id="map-features"></dl>
+            <div class="source-controls"><button id="attach-audio" disabled>Аудио</button><span id="audio-status"></span><button id="replace-source" disabled>Другой файл</button></div>
+            <p id="preview-status" role="status"></p>
+            <input id="preview-file" type="file" accept=".osu" hidden><input id="audio-file" type="file" accept="audio/*" hidden>
+          </section>
         </details>
       </div>
-      <aside class="collection" aria-label="Каталог карт">
-        <div class="section-heading">
-          <h2>Карты</h2>
-          <button id="upload">+ .osu</button
-          ><button id="refresh" aria-label="Обновить каталог">↻</button>
-        </div>
-        <input
-          id="search"
-          type="search"
-          maxlength="200"
-          placeholder="Название, артист, difficulty…"
-          aria-label="Поиск по всей коллекции"
-        />
-        <label for="skill-search">Скиллсет карты · эксперимент</label>
-        <select id="skill-search">
-          <option value="">Все карты</option>
-          <option value="jump">Jump</option><option value="linear_jump">Linear jump</option>
-          <option value="stream">Stream</option><option value="spaced_stream">Spaced stream</option>
-          <option value="burst">Burst</option><option value="spaced_burst">Spaced burst</option>
-          <option value="cutstream">Cutstream</option><option value="slider_jump">Slider jump</option>
-        </select>
-        <details id="segment-search" class="details">
-          <summary>Поиск по участкам</summary>
-          <form id="segment-search-form" class="segment-filters">
-            <label
-              >Тип участка
-              <select name="candidate" id="segment-search-kind">
-                <option value="">Измеряемые окна</option>
-                <option value="jump">Jump (кандидат)</option>
-                <option value="linear_jump">Linear jump (кандидат)</option>
-                <option value="stream">Stream (кандидат)</option>
-                <option value="spaced_stream">Spaced stream (кандидат)</option>
-                <option value="burst">Burst (кандидат)</option>
-                <option value="spaced_burst">Spaced burst (кандидат)</option>
-                <option value="cutstream">Cutstream (кандидат)</option>
-                <option value="slider_jump">Slider jump (кандидат)</option>
-              </select>
-            </label>
-            <label
-              >Минимум целей
-              <input name="min_notes" type="number" min="1" step="1"
-            /></label>
-            <label
-              title="Для окон — начала целей в секунду, для кандидатов — переходы в секунду"
-              >Минимум целей/с или переходов/с
-              <input name="min_rate" type="number" min="0" step="any"
-            /></label>
-            <label
-              >Макс. медиана интервала, мс
-              <input name="max_interval_ms" type="number" min="0.01" step="any"
-            /></label>
-            <label
-              >Мин. медиана head spacing, r
-              <input
-                name="min_head_spacing_radii"
-                type="number"
-                min="0"
-                step="any"
-            /></label>
-            <label
-              >Мин. медиана tail spacing, r
-              <input
-                name="min_tail_spacing_radii"
-                type="number"
-                min="0"
-                step="any"
-            /></label>
-            <label
-              >Мин. длительность, мс
-              <input name="min_duration_ms" type="number" min="0" step="any"
-            /></label>
-            <label
-              >Мин. видимых голов (медиана)
-              <input name="min_visible_heads" type="number" min="0" step="any"
-            /></label>
-            <label
-              >Мин. пик нагрузки движения, r
-              <input name="min_movement_mass" type="number" min="0" step="any"
-            /></label>
-            <div class="section-heading">
-              <button class="primary" type="submit">Найти участки</button>
-              <button id="segment-reset" type="button">Сбросить</button>
-            </div>
-          </form>
-          <p class="hint">
-            Условия относятся к одному участку. Кандидаты v2 экспериментальные.
-          </p>
-        </details>
-        <details id="collection-basket" class="details">
-          <summary>Подборка для osu! <span id="basket-count">0</span></summary>
-          <div class="basket-controls">
-            <label for="basket-name">Название подборки</label>
-            <input id="basket-name" maxlength="256" value="Skill Lab" />
-            <button type="button" id="basket-add-map">+ Выбранная карта</button>
-            <button type="button" id="basket-add-results">
-              + Загруженные результаты
-            </button>
-            <button type="button" id="basket-import">
-              Импорт collection.db
-            </button>
-            <input type="file" id="basket-file" accept=".db" hidden />
-            <div id="basket-import-options" hidden>
-              <select
-                id="basket-import-select"
-                aria-label="Коллекция из файла"
-              ></select>
-              <button id="basket-import-apply">Добавить выбранную</button>
-            </div>
-            <p id="basket-status" class="hint" role="status">
-              Выбери карты для экспорта.
-            </p>
-            <div id="basket-items" class="basket-items"></div>
-            <div id="basket-pager" class="section-heading" hidden>
-              <button id="basket-prev" aria-label="Предыдущие карты подборки">
-                ←
-              </button>
-              <span id="basket-page"></span>
-              <button id="basket-next" aria-label="Следующие карты подборки">
-                →
-              </button>
-            </div>
-            <button class="primary" id="basket-lazer" disabled>
-              Скачать пакет для lazer
-            </button>
-            <button id="basket-stable" disabled>Скачать collection.db</button>
-            <button id="basket-clear" disabled>Очистить подборку</button>
-            <p class="hint">
-              В lazer распакуй пакет и укажи папку в мастере импорта, выбрав
-              Collections. Для stable открой collection.db в менеджере коллекций
-              для объединения с существующими подборками.
-            </p>
-          </div>
-        </details>
-        <p id="collection-status" class="hint" role="status">Загружаем…</p>
-        <div id="map-list"></div>
-        <button id="more" hidden>Показать ещё</button>
-        <div id="empty" hidden>
-          <h3>Здесь появятся твои карты</h3>
-          <p class="hint">Добавь .osu или импортируй карты через API.</p>
-        </div>
-        <input id="upload-files" type="file" accept=".osu" multiple hidden />
-      </aside>
-    </main>
-    <dialog id="tag-dialog">
-      <form id="tag-form">
-        <h2>Какой навык ищем?</h2>
-        <label for="tag-name">Название</label
-        ><input
-          id="tag-name"
-          required
-          maxlength="128"
-          placeholder="Например, Finger control"
-        /><label for="tag-definition">Когда ставить этот тег?</label
-        ><textarea
-          id="tag-definition"
-          required
-          maxlength="2048"
-          rows="4"
-          placeholder="Опиши признаки и исключения понятными словами"
-        ></textarea>
-        <p class="hint">
-          Для карты целиком без модов. Определение сохраняется неизменным.
-        </p>
-        <p id="tag-error" role="alert"></p>
-        <div class="dialog-actions">
-          <button id="close-dialog" type="button">Отмена</button
-          ><button id="create-tag" type="submit" class="primary">
-            Создать
-          </button>
-        </div>
-      </form>
-    </dialog>
-    <div id="toast" role="status" aria-live="polite" hidden></div>
-  </body>
+    </section>
+  </div>
+</main>
+<script type="module" src="/lab/assets/lab.js"></script>
+</body>
 </html>

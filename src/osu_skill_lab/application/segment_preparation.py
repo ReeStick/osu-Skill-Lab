@@ -1,6 +1,6 @@
 """Versioned catalogue profile evaluated by the existing CPU process."""
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
@@ -8,14 +8,14 @@ from time import perf_counter
 from osu_skill_lab.analysis import (
     gameplay,
     gameplay_segments,
+    map_skills,
     pattern_candidates,
     skill_patterns,
-    skill_ranking,
     visual_context,
 )
 from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot, WindowValues
 from osu_skill_lab.analysis.difficulty import canonical_sha256
-from osu_skill_lab.analysis.models import ParsedBeatmap
+from osu_skill_lab.analysis.models import ParsedBeatmap, Spinner
 from osu_skill_lab.analysis.pattern_candidates import RULE
 from osu_skill_lab.analysis.patterns import ANCHOR_TOLERANCE
 from osu_skill_lab.infrastructure import reference_geometry
@@ -27,13 +27,16 @@ MAX_CANDIDATES = 4096
 
 def segment_configuration(legacy: bool = False) -> dict[str, object]:
     return {
-        "schema_version": "catalogue-segments/1" if legacy else "catalogue-segments/2",
+        "schema_version": "catalogue-segments/1" if legacy else "catalogue-segments/4",
         **(
             {}
             if legacy
             else {
                 "skill_rule": asdict(skill_patterns.SKILL_RULE),
-                "ranking_version": skill_ranking.VERSION,
+                "jump_rule": asdict(skill_patterns.JUMP_RULE),
+                "classification_version": map_skills.VERSION,
+                "min_pattern_notes": map_skills.MIN_NOTES,
+                "tag_threshold": map_skills.TAG_THRESHOLD,
             }
         ),
         "provider": "ppy.osu.Game.Rulesets.Osu",
@@ -44,7 +47,9 @@ def segment_configuration(legacy: bool = False) -> dict[str, object]:
         "segment_version": gameplay_segments.VERSION,
         "visual_version": visual_context.VERSION,
         "visual_schema": visual_context.REFERENCE_SCHEMA,
-        "pattern_version": pattern_candidates.VERSION if legacy else skill_patterns.VERSION,
+        "pattern_version": pattern_candidates.VERSION
+        if legacy
+        else skill_patterns.CATALOGUE_VERSION,
         "pattern_rule": asdict(RULE),
         "interval_tolerance": ANCHOR_TOLERANCE,
         "query": asdict(QUERY),
@@ -77,6 +82,20 @@ def prepare_segments(
         segments, patterns = reference_geometry.inspect_catalogue(
             data, beatmap, reference_dll, QUERY, legacy=legacy
         )
+        if not legacy:
+            patterns = replace(
+                patterns,
+                spans=tuple(
+                    span
+                    for span in patterns.spans
+                    if span.note_count >= map_skills.MIN_NOTES
+                    and span.note_count == span.end_index - span.start_index + 1
+                    and not any(
+                        isinstance(obj, Spinner)
+                        for obj in beatmap.hit_objects[span.start_index : span.end_index + 1]
+                    )
+                ),
+            )
         if len(segments.segments) > MAX_WINDOWS or len(patterns.spans) > MAX_CANDIDATES:
             error = "catalogue_row_limit"
         else:

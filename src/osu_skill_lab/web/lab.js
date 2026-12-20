@@ -1,579 +1,297 @@
 import { api, request } from "./api-client.js";
 import { createMapPlayer } from "./map-player.js";
-import { decisionBody, undoBody, labelName } from "./label-state.js";
-import { createSegmentView, evidenceLabel } from "./segment-view.js";
-import { createCollectionBasket } from "./collection-basket.js";
 
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
 const player = createMapPlayer();
-const segmentView = createSegmentView(player);
-const state = {
-  rows: [],
-  selected: null,
-  tags: [],
-  labels: null,
-  mode: "browse",
-  tag: "",
-  cursor: null,
-  q: "",
-  segmentFilters: null,
-  loading: false,
-  saving: false,
-  uploading: false,
-  undo: null,
-  collectionGeneration: 0,
-  labelGeneration: 0,
-};
-const sources = new Map(); // Only browser File references; no IndexedDB or server raw storage.
-const basket = createCollectionBasket({
-  getSelected: () => state.selected,
-  getRows: () => state.rows,
-  select,
-  toast,
-});
-let toastTimer, searchTimer;
-function node(tag, text, className) {
-  const n = document.createElement(tag);
-  if (text !== undefined) n.textContent = text;
-  if (className) n.className = className;
-  return n;
+const names = {jump:"Jumps", linear_jump:"Linear Jumps", slider_jump:"Slider Jumps",
+  stream:"Streams", spaced_stream:"Spaced Streams", cutstream:"Cutstreams",
+  burst:"Bursts", spaced_burst:"Spaced Bursts"};
+const families = {jump:["linear_jump","slider_jump"], stream:["spaced_stream","cutstream"], burst:["spaced_burst"]};
+const percent = n => (n * 100).toFixed(2).replace(/\.?0+$/, "") + "%";
+const number = n => n == null ? "—" : Number(n.toFixed(2)).toString();
+const timecode = ms => Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0") + "." + String(Math.floor(ms % 1000)).padStart(3,"0");
+let cursor = null, catalogueToken = 0, selectionToken = 0, selected = null, previewFile = null;
+let attached = false, importBusy = false;
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
 }
-function toast(message) {
-  $("toast").textContent = message;
-  $("toast").hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($("toast").hidden = true), 7000);
-}
-function remember(sha, file) {
-  sources.delete(sha);
-  sources.set(sha, file);
-  let size = [...sources.values()].reduce((n, f) => n + f.size, 0);
-  while (sources.size > 20 || size > 32 * 1024 * 1024) {
-    const first = sources.keys().next().value;
-    size -= sources.get(first).size;
-    sources.delete(first);
+function tags(list) {
+  const box = el("div", null, "tag-list");
+  for (const tag of list.filter(s => s.skill in families)) {
+    box.append(el("span", names[tag.skill] + " " + percent(tag.coverage), "tag"));
   }
+  return box;
 }
-function busy() {
-  return state.saving || state.uploading;
-}
-function ready() {
-  return !!state.selected && state.labels !== null && !busy() && !state.loading;
-}
-function currentTag() {
-  return state.tags.find((t) => t.id === state.tag);
-}
-function buttons() {
-  for (const id of [
-    "upload",
-    "refresh",
-    "search",
-    "browse-mode",
-    "review-mode",
-    "review-tag",
-    "new-tag",
-    "review-new-tag",
-  ])
-    $(id).disabled = busy();
-  $("next").disabled = !state.selected || busy() || state.loading;
-  $("undo").disabled = !state.undo || busy();
-  $("more").disabled = state.loading || busy();
-  for (const id of ["yes", "no", "unsure", "clear-label"])
-    $(id).disabled = !ready() || !state.tag;
-  $("attach-map").disabled = !state.selected;
-  document
-    .querySelectorAll(".tag-button")
-    .forEach((b) => (b.disabled = !ready()));
-  document.querySelectorAll(".map-row").forEach((b) => (b.disabled = busy()));
-}
-function renderRows() {
-  const rows =
-    state.selected &&
-    !state.rows.some((row) => row.analysis_id === state.selected.analysis_id)
-      ? [state.selected, ...state.rows]
-      : state.rows;
-  $("map-list").replaceChildren(
-    ...rows.map((row) => {
-      const b = node("button", undefined, "map-row");
-      b.dataset.id = row.analysis_id;
-      b.setAttribute(
-        "aria-pressed",
-        String(row.analysis_id === state.selected?.analysis_id),
-      );
-      b.append(
-        node("strong", row.title || "Без названия"),
-        node("small", `${row.artist} · ${row.version}`),
-      );
-      if (row.skillCoverage != null)
-        b.append(node("small", `Покрытие переходов · ${(row.skillCoverage * 100).toFixed(1)}%`));
-      if (row.segmentEvidence)
-        b.append(
-          node("small", evidenceLabel(row.segmentEvidence), "segment-hit"),
-        );
-      b.onclick = () => {
-        if (!busy()) select(row);
-      };
-      return b;
-    }),
-  );
-  $("empty").hidden = !!state.rows.length || state.loading;
-  $("more").hidden = state.cursor === null;
-  buttons();
-  basket.render();
-}
-function renderDecision() {
-  const focus = currentTag();
-  $("review-description").textContent =
-    focus?.description || "Создай тег и опиши, когда он встречается в карте.";
-  $("review-current").textContent =
-    state.labels === null && state.selected
-      ? "Читаем разметку…"
-      : `${focus?.name || "Тег"} — ${labelName(state.labels?.[state.tag]?.value)}`;
-  for (const value of ["yes", "no", "unsure"])
-    $(value).setAttribute(
-      "aria-pressed",
-      String(state.labels?.[state.tag]?.value === value),
-    );
-  $("tags").replaceChildren(
-    ...state.tags.map((tag) => {
-      const value = state.labels?.[tag.id]?.value;
-      const b = node(
-        "button",
-        (value === "yes" ? "✓ " : "+ ") +
-          tag.name +
-          (["no", "unsure"].includes(value) ? ` · ${labelName(value)}` : ""),
-        "tag-button",
-      );
-      b.setAttribute("aria-pressed", String(value === "yes"));
-      b.setAttribute(
-        "aria-label",
-        `${tag.name}: ${labelName(value)}. ${tag.description}`,
-      );
-      b.onfocus = b.onmouseenter = () =>
-        ($("tag-description").textContent = `${tag.name}: ${tag.description}`);
-      b.onclick = () =>
-        write(tag.id, value === "yes" ? "unreviewed" : "yes", false);
-      return b;
-    }),
-  );
-  if (!state.tags.length)
-    $("tags").append(
-      node("p", "Добавь первый тег с понятным определением.", "hint"),
-    );
-  buttons();
-}
-function renderSelected() {
-  const row = state.selected;
-  $("selected-title").textContent = row?.title || "Твоя коллекция карт";
-  $("selected-subtitle").textContent = row
-    ? `${row.artist} · ${row.version}`
-    : "Добавь .osu, чтобы посмотреть карту и отметить её особенности.";
-  $("osu-link").hidden = !row?.beatmap_id;
-  if (row?.beatmap_id)
-    $("osu-link").href = `https://osu.ppy.sh/beatmaps/${row.beatmap_id}`;
-  const features = row?.features || {};
-  const entries = [
-    ["Объектов", features.hit_object_count],
-    ["Кругов", features.circle_count],
-    ["Слайдеров", features.slider_count],
-    [
-      "BPM (min / max)",
-      features.red_bpm_min == null
-        ? "—"
-        : `${Math.round(features.red_bpm_min)} / ${Math.round(features.red_bpm_max)}`,
-    ],
-  ];
-  $("map-features").replaceChildren(
-    ...entries.flatMap(([key, value]) => [
-      node("dt", key),
-      node("dd", value ?? "—"),
-    ]),
-  );
-  renderDecision();
-  renderRows();
-}
-async function readLabels() {
-  const row = state.selected,
-    token = ++state.labelGeneration;
-  state.labels = null;
-  renderDecision();
-  if (!row) return;
-  $("save-status").textContent = "Читаем разметку…";
+
+async function loadCatalogue(append = false) {
+  const token = ++catalogueToken;
+  const query = new URLSearchParams();
+  for (const [k,v] of new FormData($("filters"))) if (v.trim()) query.set(k,v);
+  const skill = $("subtype").value || $("family").value;
+  if (skill) query.set("skill", skill);
+  if (append && cursor) query.set("cursor",cursor);
+  $("catalogue-status").textContent = "Загружаем каталог…";
+  $("more").disabled = true;
   try {
-    const labels = await api(`/analyses/${row.analysis_id}/labels`);
-    if (token !== state.labelGeneration) return;
-    state.labels = labels;
-    $("save-status").textContent = "Решения сохраняются автоматически";
-    renderDecision();
+    const page = await api("/catalogue?" + query);
+    if (token !== catalogueToken) return;
+    if (!append) $("map-list").replaceChildren();
+    for (const row of page.rows) {
+      const button = el("button", null, "map-row");
+      button.dataset.id = row.analysis_id;
+      button.setAttribute("aria-current", String(selected?.analysis.id === row.analysis_id));
+      const title = el("div", null, "row-title");
+      title.append(el("span", row.artist + " — " + row.title), el("span", number(row.sr) + " ★"));
+      button.append(title, el("div", row.difficulty_name + " · " + row.creator + " · AR " + number(row.ar) + " · OD " + number(row.od), "muted"));
+      button.append(row.current ? tags(row.tags) : el("span","Требуется пересчёт","muted"));
+      if (row.current && !row.tags.length) button.append(el("span","Основных тегов нет","muted"));
+      button.onclick = () => selectMap(row.analysis_id);
+      $("map-list").append(button);
+    }
+    cursor = page.next_cursor;
+    $("more").hidden = !cursor;
+    $("catalogue-status").textContent = "Актуальный анализ " + page.covered_maps + " / " + page.catalogue_maps +
+      " · " + (page.rows.length || append ? "Покрытие от 20%" : "По выбранным параметрам карт нет");
   } catch (error) {
-    if (token !== state.labelGeneration) return;
-    $("save-status").textContent = "Не удалось прочитать метки. Нажми ↻.";
-    toast(error.message);
-    buttons();
+    if (token === catalogueToken) $("catalogue-status").textContent = error.message;
+  } finally {
+    if (token === catalogueToken) $("more").disabled = false;
   }
 }
-function select(row) {
-  state.selected = row;
-  player.clear();
-  renderSelected();
-  readLabels();
-  segmentView.load(row);
-  const file = row && sources.get(row.sha256);
-  if (file)
-    player.attach(file, row.sha256).then((attached) => {
-      if (attached && state.selected === row) segmentView.onAttached();
-    });
+$("filters").onsubmit = e => { e.preventDefault(); loadCatalogue(); };
+$("more").onclick = () => loadCatalogue(true);
+$("family").onchange = () => {
+  $("subtype").replaceChildren(new Option("Любой",""));
+  for (const kind of families[$("family").value] || []) $("subtype").add(new Option(names[kind],kind));
+  $("subtype").disabled = !$("family").value;
+  loadCatalogue();
+};
+$("subtype").onchange = () => loadCatalogue();
+
+function criteria(kind, config) {
+  const b = config.pattern_rule?.base || {};
+  const r = config.skill_rule || {};
+  const p = config.pattern_rule || {};
+  const j = config.jump_rule;
+  return ({
+    jump: "Широкие переходы ≥ " + (j?.min_spacing_radii ?? b.long_step_radii) + " радиусов, не менее " + percent(j?.min_wide_fraction ?? b.jump_min_long_fraction) + " в окне; темп ≥ " + (j?.min_rate ?? b.jump_min_rate) + "/с, медианный поворот ≥ " + (j?.min_median_turn_deg ?? b.jump_min_median_turn_deg) + "°. " + (j ? "Скорость широкого перехода ≥ " + j.min_velocity_radii_per_second + " радиусов/с. " : "") + "Также подходят Linear и Slider Jumps.",
+    linear_jump: "Регулярные переходы ≥ " + (j?.min_spacing_radii ?? r.linear_min_spacing) + " радиусов со скоростью ≥ " + (j?.min_velocity_radii_per_second ?? r.linear_min_velocity) + " радиусов/с. Отклонение от оси ≤ " + r.axis_tolerance_deg + "°." + (j ? " Темп ≥ " + j.min_rate + "/с." : ""),
+    slider_jump: "Смежная цепочка переходов со слайдером. Расстояние от хвоста ≥ " + b.long_step_radii + " радиусов, интервал после хвоста ≤ " + (1000/b.jump_min_rate) + " мс.",
+    stream: "Регулярное течение ≥ " + b.min_stream_notes + " нот, темп ≥ " + b.stream_min_rate + "/с, доля длинных переходов ≤ " + percent(b.stream_max_long_fraction) + ". Учитываются повороты и плавные дуги, а также подтипы.",
+    spaced_stream: "Стрим с ≥ " + percent(b.spaced_min_separated_fraction) + " переходов от " + b.separated_radii + " радиусов.",
+    cutstream: "Резкое увеличение расстояния в регулярной серии. Отношение расстояний ≥ " + r.cut_min_jump_ratio + " при увеличении на ≥ " + r.cut_min_rise_radii + " радиуса; либо одиночный пик ≥ " + p.cut_spacing_ratio + " соседних расстояний " + (config.pattern_version?.endsWith("/6") ? "при увеличении на ≥ " + r.cut_min_rise_radii + " радиуса." : "."),
+    burst: "Регулярная группа 5–9 нот, темп ≥ " + b.stream_min_rate + "/с, доля длинных переходов ≤ " + percent(b.stream_max_long_fraction) + ".",
+    spaced_burst: "Бёрст с ≥ " + percent(b.spaced_min_separated_fraction) + " переходов от " + b.separated_radii + " радиусов."
+  })[kind];
 }
-async function collection(append = false) {
-  if (state.saving) return;
-  if (append && (state.cursor === null || state.loading)) return;
-  const token = ++state.collectionGeneration,
-    selectedId = state.selected?.analysis_id;
-  state.loading = true;
-  buttons();
-  $("collection-status").textContent = "Загружаем…";
+
+async function renderEvidence(container, skill, version, token) {
+  if (container.dataset.loaded) return;
+  container.dataset.loaded = "1";
   try {
-    const params = new URLSearchParams({
-      q: state.q,
-      after_id: append ? state.cursor : 0,
-      limit: 50,
-    });
-    let page;
-    const skill = $("skill-search").value;
-    if (state.segmentFilters || skill) {
-      for (const [key, value] of state.segmentFilters || []) params.set(key, value);
-      if (skill) {
-        params.delete("after_id");
-        params.set("skill", skill);
-        if (append) params.set("cursor", state.cursor);
+    const report = await api("/analyses/" + selected.analysis.id + "/segments?identity_sha256=" + version.snapshot.identity_sha256);
+    if (token !== selectionToken) return;
+    const kinds = [skill, ...(families[skill] || [])];
+    const patterns = report.candidates.filter(p => kinds.includes(p.candidate)).sort((a,b) => b.note_count-a.note_count || a.start_ms-b.start_ms);
+    const examples = [];
+    for (const p of patterns) {
+      if (examples.some(x => p.start_index <= x.end_index && p.end_index >= x.start_index)) continue;
+      examples.push(p);
+      if (examples.length === 3) break;
+    }
+    for (const p of examples) {
+      const box = el("div", null, "evidence");
+      const button = el("button","▶ " + timecode(p.start_ms) + " — " + timecode(p.end_ms));
+      button.onclick = () => openPreview(p.start_ms);
+      box.append(button, el("div", names[p.candidate] + " · " + p.note_count + " нот · " +
+        number(p.transitions_per_second) + " переходов/с · " + number(p.median_interval_ms) + " мс"));
+      box.append(el("div", "Медиана расстояния между головами " + number(p.median_head_spacing_radii) +
+        " радиусов · от хвоста " + number(p.median_tail_spacing_radii) + " · поворот " + number(p.median_absolute_turn_deg) + "°"));
+      if (p.cut_spacing_ratio != null) box.append(el("div", "Отношение spacing " + number(p.cut_spacing_ratio)));
+      container.append(box);
+    }
+  } catch (error) {
+    container.dataset.loaded = "";
+    container.append(el("p",error.message,"muted"));
+  }
+}
+
+function renderSkills(version, token) {
+  const panel = $("skills");
+  panel.replaceChildren();
+  const threshold = version?.snapshot.configuration.tag_threshold;
+  if (!version || version.snapshot.status !== "complete" || threshold == null) {
+    panel.append(el("p","Актуальная классификация отсутствует. Повтори импорт исходной сложности.","muted"));
+    return;
+  }
+  const total = selected.analysis.features.head_object_count;
+  const byKind = new Map(version.skills.map(s => [s.skill,s]));
+  if (!version.skills.some(s => s.coverage >= threshold)) panel.append(el("p","Ни один навык не достиг порога " + percent(threshold) + ".","muted"));
+  function skillPanel(kind) {
+    const s = byKind.get(kind) || {coverage:0, covered_notes:0, sections:0,longest_notes:0};
+    const detail = el("details");
+    const summary = el("summary",null,"skill-head");
+    summary.append(el("span",names[kind]),el("span",percent(s.coverage) + (s.coverage >= threshold ? " · тег" : "")));
+    const bar = el("progress");
+    bar.max = 1; bar.value = s.coverage;
+    detail.append(summary,bar,el("p",s.covered_notes + " из " + total + " нот · порог " + percent(threshold) +
+      " · " + s.sections + " участков · непрерывное покрытие до " + s.longest_notes + " нот"));
+    detail.append(el("p",criteria(kind,version.snapshot.configuration),"muted"));
+    const evidence = el("div");
+    detail.append(evidence);
+    detail.addEventListener("toggle", () => { if (detail.open && s.covered_notes) renderEvidence(evidence,kind,version,token); });
+    return detail;
+  }
+  const rest = el("details");
+  rest.append(el("summary","Остальные навыки"));
+  for (const kind of Object.keys(families).sort((a,b)=>(byKind.get(b)?.coverage||0)-(byKind.get(a)?.coverage||0))) {
+    const detail = skillPanel(kind);
+    for (const sub of families[kind]) if (byKind.has(sub)) detail.append(skillPanel(sub));
+    (byKind.get(kind)?.coverage >= threshold ? panel : rest).append(detail);
+  }
+  if (rest.children.length > 1) panel.append(rest);
+}
+
+function versionName(v) {
+  const c = v.snapshot.configuration;
+  return [c.pattern_version, c.classification_version || c.ranking_version].filter(Boolean).join(" · ");
+}
+function renderComparison(current) {
+  const previous = selected.versions.find(v => v.snapshot.identity_sha256 === $("version").value);
+  if (!previous) return;
+  const node = $("version-result"); node.replaceChildren();
+  const oldThreshold = previous.snapshot.configuration.tag_threshold;
+  const newThreshold = current?.snapshot.configuration.tag_threshold;
+  const old = new Map(previous.skills.map(s=>[s.skill,s.coverage]));
+  const now = new Map((current?.skills||[]).map(s=>[s.skill,s.coverage]));
+  if (oldThreshold == null) node.append(el("p","Прежняя версия не присваивала основные теги. Исторические проценты относятся к переходам.","muted"));
+  const before = previous.snapshot.configuration;
+  const after = current?.snapshot.configuration;
+  if (after && JSON.stringify(before.jump_rule) !== JSON.stringify(after.jump_rule) && after.jump_rule) {
+    const b = before.jump_rule;
+    const j = after.jump_rule;
+    node.append(el("p","Изменены критерии Jumps: spacing " +
+      number(b?.min_spacing_radii ?? before.pattern_rule?.base?.long_step_radii) + " → " +
+      number(j.min_spacing_radii) + " радиуса; темп " +
+      number(b?.min_rate ?? before.pattern_rule?.base?.jump_min_rate) + " → " +
+      number(j.min_rate) + " переходов/с. Текущий минимум скорости " +
+      number(j.min_velocity_radii_per_second) + " радиусов/с.","muted"));
+  }
+  if (oldThreshold != null && newThreshold != null && oldThreshold !== newThreshold)
+    node.append(el("p","Порог тега " + percent(oldThreshold) + " → " + percent(newThreshold),"muted"));
+  if (after?.pattern_version?.endsWith("/6") && before.pattern_version !== after.pattern_version)
+    node.append(el("p","Cutstreams: одиночный резкий скачок spacing теперь учитывается также при относительном увеличении на " +
+      after.skill_rule.cut_min_rise_radii + " радиуса и достаточном контрасте с соседними переходами.","muted"));
+  const table = el("table");
+  const head = el("tr");
+  for (const title of ["Навык","Было","Сейчас","Изменение"]) head.append(el("th",title));
+  table.append(head);
+  for (const kind of Object.keys(names)) {
+    const a=old.get(kind)||0,b=now.get(kind)||0;
+    const comparable = oldThreshold != null && previous.snapshot.status === "complete" && newThreshold != null && current.snapshot.status === "complete";
+    const oldTag=a>=oldThreshold, newTag=b>=newThreshold;
+    const legacy = previous.legacy_coverage[kind];
+    const tr=el("tr");
+    for (const value of [names[kind],
+      previous.snapshot.status !== "complete" ? "Ошибка" : oldThreshold == null ? (legacy == null ? "—" : percent(legacy)) : percent(a)+(oldTag?" · тег":""),
+      current?.snapshot.status === "complete" ? percent(b)+(newTag?" · тег":"") : "—",
+      comparable ? (oldTag===newTag ? number((b-a)*100)+" п.п." : newTag?"Добавлен":"Убран") : "—"]) tr.append(el("td",value));
+    table.append(tr);
+  }
+  node.append(table);
+}
+
+async function selectMap(id, file = null) {
+  const token = ++selectionToken;
+  selected = null; attached = false; previewFile = file; player.clear();
+  $("preview").open = false; $("comparison").open = false;
+  $("map-detail").hidden = true; $("card-status").textContent = "Загружаем карту…";
+  try {
+    const detail = await api("/analyses/" + id);
+    if (token !== selectionToken) return;
+    selected = detail;
+    const map = detail.analysis, b = map.beatmap, metadata = b.osu || b;
+    const sr = map.difficulty_snapshots.find(s=>s.status==="complete" && s.configuration.provider==="rosu-pp-py")?.values?.star_rating;
+    $("map-title").textContent = metadata.artist + " — " + metadata.title;
+    $("map-meta").textContent = metadata.difficulty_name + " · " + (metadata.set_creator || b.creator);
+    $("map-stats").textContent = number(sr) + " ★ · AR " + number(map.difficulty.approach_rate) + " · OD " + number(map.difficulty.overall_difficulty) +
+      " · CS " + number(map.difficulty.circle_size) + " · BPM " + number(map.features.red_bpm_min) +
+      (map.features.red_bpm_max !== map.features.red_bpm_min ? "–"+number(map.features.red_bpm_max) : "") +
+      " · " + number((map.features.object_start_span_ms||0)/1000) + " с";
+    const current = detail.versions.find(v=>v.snapshot.identity_sha256===detail.current_identity);
+    $("analysis-status").textContent = (current ? versionName(current) + " · " + new Date(current.snapshot.computed_at).toLocaleString() : "Требуется пересчёт") +
+      (b.osu || b.sources.length ? "" : " · карта вне общего каталога");
+    renderSkills(current,token);
+    const versions = detail.versions.filter(v=>v!==current);
+    $("comparison").hidden = !versions.length;
+    $("version").replaceChildren(...versions.map(v=>new Option(versionName(v)+" · "+new Date(v.snapshot.computed_at).toLocaleString(),v.snapshot.identity_sha256)));
+    $("version").onchange = () => renderComparison(current);
+    if (versions.length) renderComparison(current);
+    $("map-detail").hidden = false; $("card-status").textContent = "";
+    for (const button of $("map-list").children) button.setAttribute("aria-current",String(Number(button.dataset.id)===id));
+    if (matchMedia("(max-width: 850px)").matches) $("card").scrollIntoView({block:"start"});
+  } catch (error) {
+    if (token === selectionToken) $("card-status").textContent = error.message;
+  }
+}
+
+async function openPreview(ms = null) {
+  if (!selected) return;
+  $("preview").open = true;
+  const token=selectionToken;
+  try {
+    if (!attached) {
+      $("preview-status").textContent="Получаем исходник…";
+      let file=previewFile;
+      if (!file) {
+        const response=await fetch("/lab/api/analyses/"+selected.analysis.id+"/preview");
+        if (!response.ok) {
+          const error=await response.json();
+          const retry = response.headers.get("Retry-After");
+          throw Error((error.detail || "Источник недоступен") + (retry ? " · повтор через " + retry + " с" : ""));
+        }
+        file=await response.blob();
       }
-      const result = await api((skill ? "/skills/search?" : "/segments/search?") + params);
-      page = {
-        rows: result.rows.map((hit) => ({
-          ...hit.row,
-          skillCoverage: hit.coverage,
-          segmentEvidence: hit.evidence,
-          segmentIdentity: hit.identity_sha256,
-        })),
-        next_cursor: result.next_cursor,
-        coverage: ` · рассчитано ${result.covered_maps}/${result.catalogue_maps}`,
-      };
-    } else page = await api("/collection?" + params);
-    if (token !== state.collectionGeneration) return;
-    state.rows = append ? [...state.rows, ...page.rows] : page.rows;
-    state.cursor = page.next_cursor;
-    $("connection").textContent = "Коллекция подключена";
-    $("collection-status").textContent =
-      `${state.rows.length}${state.cursor !== null ? "+" : ""} карт${state.q || state.segmentFilters ? " по запросу" : ""}${page.coverage || ""}`;
-    if (!append)
-      select(
-        state.rows.find((row) => row.analysis_id === selectedId) ||
-          state.rows[0] ||
-          null,
-      );
-    renderRows();
-  } catch (error) {
-    if (token !== state.collectionGeneration) return;
-    $("connection").textContent = "Нет соединения";
-    $("collection-status").textContent =
-      "Не удалось обновить каталог. Повтори через ↻.";
-    toast(error.message);
-  } finally {
-    if (token === state.collectionGeneration) {
-      state.loading = false;
-      buttons();
-      $("empty").hidden = !!state.rows.length;
+      if (token!==selectionToken) return;
+      const loaded=await player.attach(file,selected.analysis.beatmap.sha256);
+      if (token!==selectionToken) return;
+      attached=loaded;
     }
-  }
-}
-async function next() {
-  if (!state.selected) return;
-  let index = state.rows.findIndex(
-    (row) => row.analysis_id === state.selected.analysis_id,
-  );
-  if (index < 0) {
-    select(state.rows[0] || null);
-    return;
-  }
-  if (index + 1 >= state.rows.length && state.cursor !== null)
-    await collection(true);
-  if (index + 1 < state.rows.length) select(state.rows[index + 1]);
-  else
-    $("save-status").textContent =
-      "Конец списка. Можно выбрать другую карту или изменить поиск.";
-}
-async function write(tagId, value, advance) {
-  if (!ready()) return;
-  const row = state.selected,
-    previous = state.labels[tagId] || null;
-  state.saving = true;
-  buttons();
-  $("save-status").textContent = "Сохраняем…";
-  let saved = false;
-  try {
-    const event = await api(
-      `/tags/${tagId}/labels`,
-      decisionBody(row, previous, value),
-    );
-    state.labels[tagId] = event;
-    state.undo = { row, tagId, previous, saved: event };
-    $("save-status").textContent = "Сохранено";
-    saved = true;
-  } catch (error) {
-    toast(
-      error.status === 409
-        ? "Разметка изменилась в другой вкладке. Решение не перезаписано."
-        : error.message,
-    );
-    // A lost response might still have committed: always reconcile before another write.
-    state.undo = null;
-    await readLabels();
-  } finally {
-    state.saving = false;
-    renderDecision();
-  }
-  if (saved && advance) await next();
-}
-async function undo() {
-  const action = state.undo;
-  if (!action || busy()) return;
-  state.saving = true;
-  buttons();
-  try {
-    await api(`/tags/${action.tagId}/labels`, undoBody(action));
-    state.undo = null;
-    select(action.row);
-    toast("Последнее решение отменено");
-  } catch (error) {
-    state.undo = null;
-    toast(
-      error.status === 409
-        ? "После твоего решения появилась новая разметка. Отмена не выполнена."
-        : error.message,
-    );
-    await readLabels();
-  } finally {
-    state.saving = false;
-    buttons();
-  }
-}
-function mode(value) {
-  state.mode = value;
-  $("browse-panel").hidden = value !== "browse";
-  $("review-panel").hidden = value !== "review";
-  $("browse-mode").setAttribute("aria-pressed", String(value === "browse"));
-  $("review-mode").setAttribute("aria-pressed", String(value === "review"));
-  $("next").textContent = value === "review" ? "Пропустить →" : "Следующая →";
-  renderDecision();
-}
-async function tags() {
-  try {
-    state.tags = await api("/tags");
-    if (!state.tags.some((tag) => tag.id === state.tag))
-      state.tag = state.tags[0]?.id || "";
-    $("review-tag").replaceChildren(
-      ...state.tags.map((tag) => {
-        const option = node("option", tag.name);
-        option.value = tag.id;
-        return option;
-      }),
-    );
-    $("review-tag").value = state.tag;
-    renderDecision();
-  } catch (error) {
-    toast(error.message);
-  }
-}
-$("browse-mode").onclick = () => mode("browse");
-$("review-mode").onclick = () => mode("review");
-$("review-tag").onchange = (event) => {
-  state.tag = event.target.value;
-  renderDecision();
-};
-for (const value of ["yes", "no", "unsure"])
-  $(value).onclick = () => write(state.tag, value, true);
-$("clear-label").onclick = () => write(state.tag, "unreviewed", false);
-$("undo").onclick = undo;
-$("next").onclick = next;
-$("refresh").onclick = () => {
-  clearTimeout(searchTimer);
-  state.q = $("search").value.trim();
-  collection();
-  tags();
-};
-$("more").onclick = () => collection(true);
-$("search").oninput = () => {
-  clearTimeout(searchTimer);
-  state.q = $("search").value.trim();
-  searchTimer = setTimeout(() => collection(), 250);
-};
-$("skill-search").onchange = () => {
-  state.segmentFilters = null;
-  $("segment-search-form").reset();
-  updateWindowFilters();
-  collection();
-};
-$("segment-search-form").onsubmit = (event) => {
-  $("skill-search").value = "";
-  event.preventDefault();
-  state.segmentFilters = [...new FormData(event.currentTarget)].filter(
-    ([, value]) => value !== "",
-  );
-  collection();
-};
-function updateWindowFilters() {
-  const candidate = !!$("segment-search-kind").value;
-  for (const name of ["min_visible_heads", "min_movement_mass"])
-    $("segment-search-form").elements[name].disabled = candidate;
-}
-$("segment-search-kind").onchange = updateWindowFilters;
-$("segment-reset").onclick = () => {
-  $("skill-search").value = "";
-  $("segment-search-form").reset();
-  updateWindowFilters();
-  state.segmentFilters = null;
-  collection();
-};
-for (const id of ["new-tag", "review-new-tag"])
-  $(id).onclick = () => {
-    $("tag-error").textContent = "";
-    $("tag-dialog").showModal();
-    $("tag-name").focus();
-  };
-$("close-dialog").onclick = () => $("tag-dialog").close();
-$("tag-form").onsubmit = async (event) => {
-  event.preventDefault();
-  $("create-tag").disabled = true;
-  try {
-    const tag = await api("/tags", {
-      name: $("tag-name").value.trim(),
-      description: $("tag-definition").value.trim(),
-    });
-    state.tag = tag.id;
-    $("tag-dialog").close();
-    $("tag-form").reset();
-    await tags();
-  } catch (error) {
-    $("tag-error").textContent = error.message;
-  } finally {
-    $("create-tag").disabled = false;
-  }
-};
-$("attach-map").onclick = $("replace-source").onclick = () =>
-  $("preview-file").click();
-$("preview-file").onchange = async (event) => {
-  const file = event.target.files[0],
-    row = state.selected;
-  event.target.value = "";
-  if (!file || !row) return;
-  if (await player.attach(file, row.sha256)) {
-    remember(row.sha256, file);
-    if (state.selected === row) segmentView.onAttached();
-  }
-};
-$("upload").onclick = () => $("upload-files").click();
-$("upload-files").onchange = async (event) => {
-  const files = [...event.target.files];
-  event.target.value = "";
-  if (!files.length || busy()) return;
-  if (files.length > 100) {
-    toast("Выбери до 100 файлов за один импорт.");
-    return;
-  }
-  clearTimeout(searchTimer);
-  state.uploading = true;
-  buttons();
-  let last = null,
-    count = 0;
-  const failures = [];
-  try {
-    for (const file of files) {
-      $("connection").textContent =
-        `Импорт ${count + failures.length + 1} / ${files.length}`;
-      try {
-        if (file.size > 4 * 1024 * 1024) throw Error("Больше 4 MiB");
-        const result = await request("/analyses", {
-          method: "POST",
-          headers: { "Content-Type": "application/octet-stream" },
-          body: file,
-        });
-        const b = result.beatmap;
-        last = {
-          analysis_id: result.id,
-          input_id: b.input_id,
-          sha256: b.sha256,
-          md5: b.md5,
-          beatmap_id: b.claimed_beatmap_id,
-          beatmap_set_id: b.claimed_beatmap_set_id,
-          title: b.title,
-          artist: b.artist,
-          version: b.difficulty_name,
-          features: result.features,
-        };
-        remember(b.sha256, file);
-        count++;
-      } catch (error) {
-        failures.push(`${file.name}: ${error.message}`);
-      }
+    if (token===selectionToken && attached && ms!=null) {
+      player.seek(ms);
+      $("preview").scrollIntoView({block:"nearest"});
     }
-    $("skill-search").value = "";
-    state.q = "";
-    state.segmentFilters = null;
-    $("segment-search-form").reset();
-    updateWindowFilters();
-    $("search").value = "";
-    await collection();
-    if (last) select(last);
-    toast(`Добавлено: ${count}. Ошибок: ${failures.length}.`);
-    if (failures.length) {
-      $("collection-status").textContent = failures.join(" · ");
-    }
-  } finally {
-    state.uploading = false;
-    buttons();
+  } catch (error) {
+    if (token===selectionToken) $("preview-status").textContent=error.message;
   }
+}
+$("attach-map").onclick=()=>openPreview();
+$("replace-source").onclick=$("local-preview").onclick=()=>$("preview-file").click();
+$("preview-file").onchange=e=>{
+  previewFile=e.target.files[0]; attached=false; if (previewFile) openPreview();
 };
-function theme(value) {
-  document.documentElement.dataset.theme = value;
-  $("theme").textContent = value === "dark" ? "☀ Светлая" : "☾ Тёмная";
-}
-let savedTheme;
-try {
-  savedTheme = localStorage.getItem("osu-lab-theme");
-} catch {
-  /* private mode */
-}
-theme(
-  savedTheme === "light" || savedTheme === "dark"
-    ? savedTheme
-    : matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light",
-);
-$("theme").onclick = () => {
-  const value =
-    document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  theme(value);
+
+async function importMap(url, file=null) {
+  if (importBusy) return;
+  importBusy=true;
+  $("import-status").textContent="Анализируем карту…";
   try {
-    localStorage.setItem("osu-lab-theme", value);
-  } catch {
-    /* optional */
-  }
-};
-document.addEventListener("keydown", (event) => {
-  if (
-    event.repeat ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.altKey ||
-    $("tag-dialog").open ||
-    /INPUT|TEXTAREA|SELECT|BUTTON|A/.test(event.target.tagName)
-  )
-    return;
-  if (state.mode === "review" && ["1", "2", "3"].includes(event.key)) {
-    event.preventDefault();
-    write(state.tag, ["yes", "no", "unsure"][Number(event.key) - 1], true);
-  }
-});
-renderSelected();
-await Promise.all([tags(), collection()]);
+    const result=await request(url,file ? {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file} : {method:"POST"});
+    let note="Готово";
+    if (file && !result.beatmap.osu) {
+      try { await request("/analyses/"+result.id+"/verify-osu",{method:"POST"}); }
+      catch (error) { note="Анализ готов. Сверка: "+error.message; }
+    }
+    $("import-status").textContent=note;
+    await selectMap(result.id,file);
+    await loadCatalogue();
+  } catch (error) { $("import-status").textContent=error.message; }
+  finally { importBusy=false; $("upload-files").value=""; }
+}
+$("import-id").onsubmit=e=>{e.preventDefault();importMap("/imports/hinamizawa/"+new FormData(e.target).get("id"));};
+$("upload-files").onchange=e=>{if(e.target.files[0]) importMap("/analyses",e.target.files[0]);};
+loadCatalogue();

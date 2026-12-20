@@ -1,11 +1,12 @@
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from osu_skill_lab.analysis.map_skills import KINDS, summarize
 from osu_skill_lab.analysis.parser import parse_osu
-from osu_skill_lab.analysis.skill_patterns import measure_skill_patterns
-from osu_skill_lab.analysis.skill_ranking import summarize_skills
+from osu_skill_lab.analysis.skill_patterns import catalogue_patterns, measure_skill_patterns
 from osu_skill_lab.application.segment_preparation import prepare_segments
 from tests.unit.test_difficulty import HEADER
 from tests.unit.test_gameplay import circle_input, synthetic
@@ -31,6 +32,50 @@ def test_spacing_change_and_no_burst_inside_long_regular_tapping() -> None:
     assert not any("burst" in s.candidate for s in spans)
 
 
+def test_slow_jump_and_minimum_five_notes() -> None:
+    for n in (3, 4, 5, 6):
+        data, objects, engine = circle_input(
+            [(80 + 180 * (i % 2), 140, 1000 + i * 227) for i in range(n)]
+        )
+        report = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine))
+        if n < 5:
+            assert not report.spans
+        else:
+            assert {"jump", "linear_jump"} <= {p.candidate for p in report.spans}
+            assert all(p.note_count >= 5 for p in report.spans)
+
+
+def test_whole_map_note_coverage_and_family_union() -> None:
+    data, objects, engine = circle_input(
+        [(80 + 300 * (i % 2), 140, 1000 + i * 160) for i in range(5)]
+    )
+    report = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine))
+    span = next(p for p in report.spans if p.candidate == "jump")
+    for kind in KINDS:
+        short = replace(span, candidate=kind, end_index=3, note_count=4)
+        assert not summarize((short,), 100)
+        local = replace(span, candidate=kind)
+        assert next(s for s in summarize((local,), 100) if s.skill == kind).coverage == 0.05
+        assert next(s for s in summarize((local,), 25) if s.skill == kind).coverage == 0.2
+    linear = replace(span, candidate="linear_jump")
+    shifted = replace(span, candidate="slider_jump", start_index=3, end_index=7)
+    mixed = replace(span, candidate="stream")
+    skills = {s.skill: s for s in summarize((span, linear, shifted, mixed), 25)}
+    assert skills["jump"].covered_notes == 8
+    assert skills["stream"].covered_notes == 5
+
+
+def test_relative_cut_between_tight_notes() -> None:
+    for xs, expected in (([40, 45, 50, 109, 114, 119], True), ([40, 45, 50, 55, 60, 65], False)):
+        data, objects, engine = circle_input([(x, 140, 1000 + i * 87) for i, x in enumerate(xs)])
+        report = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine))
+        cuts = [p for p in report.spans if p.candidate == "cutstream"]
+        assert bool(cuts) == expected
+        if expected:
+            assert cuts[0].note_count == 6
+            assert cuts[0].cut_target_ms == 1261
+
+
 def test_tapping_group_ending_at_slider_head() -> None:
     if not os.getenv("OSU_REFERENCE_DLL"):
         pytest.skip("Set OSU_REFERENCE_DLL")
@@ -41,6 +86,6 @@ def test_tapping_group_ending_at_slider_head() -> None:
     ).encode()
     snapshot = prepare_segments(data, parse_osu(data), Path(os.environ["OSU_REFERENCE_DLL"]))
     assert snapshot.status == "complete"
-    burst = next(s for s in summarize_skills(snapshot) if s.skill == "burst")
-    assert burst.coverage == 1 and burst.longest_transitions == 4
-    assert snapshot.candidates[burst.evidence_ordinal].end_ms == 1348
+    burst = next(s for s in summarize(snapshot.candidates, 5) if s.skill == "burst")
+    assert burst.coverage == 1 and burst.longest_notes == 5
+    assert next(s for s in snapshot.candidates if s.candidate == "burst").end_ms == 1348

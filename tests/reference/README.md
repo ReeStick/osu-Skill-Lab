@@ -29,4 +29,4 @@ $env:OSU_REFERENCE_DLL = $dll
 Для трёх команд gameplay/segments/visual доступны `--mods HR,DT`,
 `--clock-rate 1.35`. CLI проверяет и передаёт контекст reference.
 `inspect-pattern-candidates` использует ту же пару опций playback. Сравнение
-на публичных закреплённых примерах и команда probe — в [отчёте v2](../../docs/experiments/2026-12-20-pattern-v2.md).
+на публичных закреплённых примерах и команда probe — в историческом отчёте (Git 061cb07).

@@ -373,6 +373,8 @@ async def test_actual_schema_has_only_digest_bytes_and_configuration_json(
                     "segment_snapshots",
                     "segment_windows",
                     "segment_candidates",
+                    "map_skills",
+                    "map_skill_coverage",
                     "analysis_batches",
                     "analysis_jobs",
                     "provider_budgets",

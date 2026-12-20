@@ -80,6 +80,20 @@ class MapSkill(Base):
     peak_movement_mass: Mapped[float] = mapped_column(Float)
 
 
+class MapSkillCoverage(Base):
+    __tablename__ = "map_skill_coverage"
+    __table_args__ = (Index("ix_map_skill_coverage_rank", "skill", "coverage", "snapshot_id"),)
+
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("segment_snapshots.id", ondelete="CASCADE"), primary_key=True
+    )
+    skill: Mapped[str] = mapped_column(String(32), primary_key=True)
+    covered_notes: Mapped[int] = mapped_column(Integer)
+    coverage: Mapped[float] = mapped_column(Float)
+    sections: Mapped[int] = mapped_column(Integer)
+    longest_notes: Mapped[int] = mapped_column(Integer)
+
+
 class SegmentWindow(Base):
     __tablename__ = "segment_windows"
     __table_args__ = (CheckConstraint("end_ms > start_ms", name="bounds"),)
