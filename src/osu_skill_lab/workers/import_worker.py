@@ -76,7 +76,10 @@ class ImportWorker:
 
     async def _execute(self, job: ClaimedJob) -> None:
         try:
-            if job.identity not in (pipeline_identity(), full_pipeline_identity()):
+            available = [pipeline_identity(), full_pipeline_identity()]
+            if self.importer.analyses.segment_reference_dll is not None:
+                available.append(full_pipeline_identity(True))
+            if job.identity not in available:
                 await self._fail(
                     job, "pipeline_version_mismatch", "Job requires a different pipeline"
                 )
@@ -92,7 +95,8 @@ class ImportWorker:
                 job.beatmap_id,
                 expected_sha256=job.expected_sha256,
                 before_analysis=pin,
-                include_difficulty=job.identity == full_pipeline_identity(),
+                include_difficulty=job.identity != pipeline_identity(),
+                include_segments=job.identity == full_pipeline_identity(True),
             )
             async with self.database.session() as session, session.begin():
                 if await job_repository.pin_source(

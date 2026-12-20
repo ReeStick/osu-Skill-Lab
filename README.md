@@ -34,6 +34,12 @@ spaced streams, и возвращает таймкоды и измерения. 
 состояния нагрузки.
 [Контракт и команды](docs/architecture/local-segments.md).
 
+В Docker при upload/import/worker рассчитывается версия `catalogue-segments/1`
+(NM 1×). В `/lab` доступен поиск совместных условий на участке и переход к
+таймкоду после сверки .osu. Старые карты можно пересчитать повторным импортом.
+Для native запуска настрой `OSU_LAB_SEGMENT_REFERENCE_DLL`.
+[Контракт каталога](docs/architecture/catalogue-segments.md).
+
 Новые upload и batch import сохраняют `difficulty_snapshots`: SR, aim,
 speed, flashlight, slider_factor, max_combo по закреплённому rosu-pp 4.0.1
 (upstream osu! от 2025-10-13). Версия и статус доступны через API.

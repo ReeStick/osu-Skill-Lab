@@ -29,6 +29,11 @@ from osu_skill_lab.infrastructure.models import (  # noqa: F401
     OsuBeatmapMatch,
 )
 from osu_skill_lab.infrastructure.performance_models import PerformanceResult  # noqa: F401
+from osu_skill_lab.infrastructure.segment_models import (  # noqa: F401
+    SegmentCandidate,
+    SegmentResult,
+    SegmentWindow,
+)
 
 config = context.config
 if config.config_file_name is not None:

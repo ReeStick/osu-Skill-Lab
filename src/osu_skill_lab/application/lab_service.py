@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot
 from osu_skill_lab.analysis.label_baseline import TrainingExample, TrainingResult, train_baseline
 from osu_skill_lab.application.lab_contracts import (
     FEATURE_KEYS,
@@ -32,7 +33,9 @@ from osu_skill_lab.application.lab_contracts import (
     current_profile,
     digest,
 )
+from osu_skill_lab.application.segment_contracts import SegmentSearch, SegmentSearchPage
 from osu_skill_lab.infrastructure import lab_repository as repository
+from osu_skill_lab.infrastructure import segment_repository
 from osu_skill_lab.infrastructure.database import Database
 from osu_skill_lab.infrastructure.lab_models import (
     LabLabelEvent,
@@ -42,6 +45,7 @@ from osu_skill_lab.infrastructure.lab_models import (
     LabTag,
 )
 from osu_skill_lab.infrastructure.model_artifacts import ArtifactUnavailable, ModelArtifactStore
+from osu_skill_lab.infrastructure.models import AnalysisResult
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +140,21 @@ class LabService:
                 session, None, limit=limit, after_id=after_id, search=search
             )
         return CollectionPage(rows=rows, next_cursor=rows[-1].analysis_id if more else None)
+
+    async def segment_search(self, filters: SegmentSearch) -> SegmentSearchPage:
+        async with self._session() as session:
+            return await segment_repository.search_catalogue(session, filters)
+
+    async def timeline(
+        self, analysis_id: int, identity_sha256: str | None = None
+    ) -> SegmentSnapshot | None:
+        async with self._session() as session:
+            analysis = await session.get(AnalysisResult, analysis_id)
+            if analysis is None:
+                raise LabNotFound("Анализ не найден")
+            return await segment_repository.current_timeline(
+                session, analysis.input_id, analysis.parser_version, identity_sha256
+            )
 
     async def label(self, tag_id: UUID, body: LabelWrite) -> LabelView:
         async with self._session() as session:

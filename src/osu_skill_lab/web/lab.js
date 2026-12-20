@@ -1,9 +1,11 @@
 import { api, request } from "./api-client.js";
 import { createMapPlayer } from "./map-player.js";
 import { decisionBody, undoBody, labelName } from "./label-state.js";
+import { createSegmentView, evidenceLabel } from "./segment-view.js";
 
 const $ = (id) => document.getElementById(id);
 const player = createMapPlayer();
+const segmentView = createSegmentView(player);
 const state = {
   rows: [],
   selected: null,
@@ -13,6 +15,7 @@ const state = {
   tag: "",
   cursor: null,
   q: "",
+  segmentFilters: null,
   loading: false,
   saving: false,
   uploading: false,
@@ -94,6 +97,7 @@ function renderRows() {
         node("strong", row.title || "Без названия"),
         node("small", `${row.artist} · ${row.version}`),
       );
+      if (row.segmentEvidence) b.append(node("small", evidenceLabel(row.segmentEvidence), "segment-hit"));
       b.onclick = () => {
         if (!busy()) select(row);
       };
@@ -200,8 +204,9 @@ function select(row) {
   player.clear();
   renderSelected();
   readLabels();
+  segmentView.load(row);
   const file = row && sources.get(row.sha256);
-  if (file) player.attach(file, row.sha256);
+  if (file) player.attach(file, row.sha256).then((attached) => { if (attached && state.selected === row) segmentView.onAttached(); });
 }
 async function collection(append = false) {
   if (state.saving) return;
@@ -217,13 +222,22 @@ async function collection(append = false) {
       after_id: append ? state.cursor : 0,
       limit: 50,
     });
-    const page = await api("/collection?" + params);
+    let page;
+    if (state.segmentFilters) {
+      for (const [key, value] of state.segmentFilters) params.set(key, value);
+      const result = await api("/segments/search?" + params);
+      page = {
+        rows: result.rows.map((hit) => ({...hit.row, segmentEvidence: hit.evidence, segmentIdentity: hit.identity_sha256})),
+        next_cursor: result.next_cursor,
+        coverage: ` · рассчитано ${result.covered_maps}/${result.catalogue_maps}`,
+      };
+    } else page = await api("/collection?" + params);
     if (token !== state.collectionGeneration) return;
     state.rows = append ? [...state.rows, ...page.rows] : page.rows;
     state.cursor = page.next_cursor;
     $("connection").textContent = "Коллекция подключена";
     $("collection-status").textContent =
-      `${state.rows.length}${state.cursor !== null ? "+" : ""} карт${state.q ? " по запросу" : ""}`;
+      `${state.rows.length}${state.cursor !== null ? "+" : ""} карт${state.q || state.segmentFilters ? " по запросу" : ""}${page.coverage || ""}`;
     if (!append)
       select(
         state.rows.find((row) => row.analysis_id === selectedId) ||
@@ -366,6 +380,16 @@ $("search").oninput = () => {
   state.q = $("search").value.trim();
   searchTimer = setTimeout(() => collection(), 250);
 };
+$("segment-search-form").onsubmit = (event) => {
+  event.preventDefault();
+  state.segmentFilters = [...new FormData(event.currentTarget)].filter(([, value]) => value !== "");
+  collection();
+};
+$("segment-reset").onclick = () => {
+  $("segment-search-form").reset();
+  state.segmentFilters = null;
+  collection();
+};
 for (const id of ["new-tag", "review-new-tag"])
   $(id).onclick = () => {
     $("tag-error").textContent = "";
@@ -398,7 +422,10 @@ $("preview-file").onchange = async (event) => {
     row = state.selected;
   event.target.value = "";
   if (!file || !row) return;
-  if (await player.attach(file, row.sha256)) remember(row.sha256, file);
+  if (await player.attach(file, row.sha256)) {
+    remember(row.sha256, file);
+    if (state.selected === row) segmentView.onAttached();
+  }
 };
 $("upload").onclick = () => $("upload-files").click();
 $("upload-files").onchange = async (event) => {
@@ -445,6 +472,8 @@ $("upload-files").onchange = async (event) => {
       }
     }
     state.q = "";
+    state.segmentFilters = null;
+    $("segment-search-form").reset();
     $("search").value = "";
     await collection();
     if (last) select(last);

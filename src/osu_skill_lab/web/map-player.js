@@ -293,11 +293,12 @@ export function createMapPlayer() {
   }
 
   function seek(t) {
-    if (!map) return;
+    if (!map) return false;
     time = clamp(t, 0, map.end);
     if (audio) audio.currentTime = time / 1000;
     last = performance.now();
     draw();
+    return true;
   }
   function tick(now) {
     if (!playing || !map) return;
@@ -402,5 +403,5 @@ export function createMapPlayer() {
   window.addEventListener("pagehide", clear);
   colours();
   controls(false);
-  return { attach, clear, pause: stop, toggle: play };
+  return { attach, clear, pause: stop, toggle: play, seek };
 }

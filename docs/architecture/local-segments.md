@@ -1,7 +1,10 @@
 # Локальные агрегаты, занятость времени и видимость голов
 
-Status: offline research implementation
+Status: offline measurements and first catalogue profile
 Date: 2026-12-20
+
+Первый runtime профиль сохраняет типизированный поднабор измерений и
+отдельные исследовательские pattern spans. [Контракт каталога](catalogue-segments.md).
 
 Актуальное расширение v2: `--mods EZ,HD,HR,DT,HT` (совместимая комбинация),
 `--clock-rate` с точностью 0,01. Границы и индексы по времени файла,

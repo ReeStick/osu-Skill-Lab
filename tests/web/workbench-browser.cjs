@@ -46,6 +46,9 @@ const rows = Array.from({ length: 61 }, (_, i) => ({
 }));
 const labels = new Map(),
   writes = [];
+const segmentWindow = {start_ms: 500, end_ms: 2500, note_count: 2, target_onsets_per_second: 1, median_tail_spacing_radii: 2};
+const segmentCandidate = {start_ms: 2200, end_ms: 2800, note_count: 5, candidate: "jump", transitions_per_second: 6, median_tail_spacing_radii: 5};
+const segmentIdentity = "a".repeat(64);
 let eventId = 0,
   failWrite = false,
   delayLabels = 0;
@@ -76,6 +79,13 @@ const server = http.createServer(async (req, res) => {
         matches.length > limit ? matches[limit - 1].analysis_id : null,
     });
   }
+  if (url.pathname === "/lab/api/segments/search") {
+    assert.equal(url.searchParams.get("candidate"), "jump");
+    assert.equal(url.searchParams.get("min_notes"), "5");
+    return json({rows: [{row: rows[0], evidence: segmentCandidate, identity_sha256: segmentIdentity}], next_cursor: null, covered_maps: 1, catalogue_maps: rows.length});
+  }
+  const timeline = url.pathname.match(/^\/lab\/api\/analyses\/(\d+)\/segments$/);
+  if (timeline) return json(Number(timeline[1]) === 1 ? {status: "complete", identity_sha256: segmentIdentity, windows: [segmentWindow], candidates: [segmentCandidate]} : null);
   if (url.pathname === "/lab/api/tags") {
     if (req.method === "POST") {
       const body = JSON.parse(await readBody(req));
@@ -255,6 +265,16 @@ const server = http.createServer(async (req, res) => {
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
     assert.equal(await page.locator("#seek").inputValue(), "1000");
+    await page.locator("#segment-search summary").click();
+    await page.selectOption("#segment-search-kind", "jump");
+    await page.fill('input[name="min_notes"]', "5");
+    await page.locator('#segment-search-form button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelectorAll(".map-row").length === 1 && document.querySelector("#segment-detail").textContent.includes("Jump"));
+    await page.waitForFunction(() => document.querySelector("#seek").value === "2200");
+    assert((await page.locator("#collection-status").innerText()).includes("1/61"));
+    await page.click("#segment-reset");
+    await page.waitForFunction(() => document.querySelectorAll(".map-row").length === 50);
+    await page.locator("#segment-search summary").click();
     await page.locator("#toast").evaluate((el) => (el.hidden = true));
     const art = process.env.OSU_LAB_SCREENSHOT_DIR;
     if (art) {
@@ -344,7 +364,7 @@ const server = http.createServer(async (req, res) => {
     assert(await page.locator("#play").isDisabled());
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: catalog, paging/search, tagging/removal, review/skip, cross-map undo, conflict reconciliation, checksum mismatch, worker preview, play/seek, upload, tag creation, stale responses, themes, 1280/768/390/320 layouts. API is synthetic.",
+      "PASS: catalog, paging/search, segment search/timeline seek, tagging/removal, review/skip, cross-map undo, conflict reconciliation, checksum mismatch, worker preview, play/seek, upload, tag creation, stale responses, themes, 1280/768/390/320 layouts. API is synthetic.",
     );
   } finally {
     await browser.close();

@@ -26,6 +26,7 @@ from osu_skill_lab.analysis.geometry import (
     measure_effective_runs,
 )
 from osu_skill_lab.analysis.models import ParsedBeatmap
+from osu_skill_lab.analysis.pattern_candidates import PatternReport, measure_pattern_candidates
 from osu_skill_lab.analysis.playback import NOMOD, PlaybackContext
 from osu_skill_lab.analysis.time_range import TimeRange
 from osu_skill_lab.analysis.visual_context import (
@@ -159,6 +160,30 @@ def inspect_segments(
         visual_objects=_decode_visual(report) if include_visual else None,
         playback=playback,
     )
+
+
+def inspect_catalogue(
+    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, query: SegmentQuery
+) -> tuple[SegmentReport, PatternReport]:
+    reference = _reference_report(data, beatmap, reference_dll, gameplay=True, visual=True)
+    objects, preprocessing = _decode_gameplay(reference)
+    segments = measure_segments(
+        beatmap,
+        objects,
+        preprocessing,
+        query,
+        upstream_revision=UPSTREAM_REVISION,
+        package_version=PACKAGE_VERSION,
+        visual_objects=_decode_visual(reference),
+    )
+    gameplay = measure_gameplay(
+        beatmap,
+        objects,
+        preprocessing,
+        upstream_revision=UPSTREAM_REVISION,
+        package_version=PACKAGE_VERSION,
+    )
+    return segments, measure_pattern_candidates(beatmap, gameplay)
 
 
 def _decode_visual(report: dict[str, object]) -> tuple[VisualObject, ...]:

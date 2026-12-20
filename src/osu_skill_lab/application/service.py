@@ -4,6 +4,7 @@ from collections.abc import AsyncIterable
 from concurrent.futures import Executor
 from concurrent.futures.process import BrokenProcessPool
 from datetime import datetime
+from pathlib import Path
 
 from asyncpg import PostgresError
 from sqlalchemy.exc import SQLAlchemyError
@@ -44,11 +45,19 @@ class AnalysisProcessUnavailableError(AnalysisUnavailableError):
 
 
 class AnalysisService:
-    def __init__(self, database: Database, executor: Executor, *, max_in_flight: int = 2) -> None:
+    def __init__(
+        self,
+        database: Database,
+        executor: Executor,
+        *,
+        max_in_flight: int = 2,
+        segment_reference_dll: Path | None = None,
+    ) -> None:
         if max_in_flight < 1:
             raise ValueError("max_in_flight must be positive")
         self.database = database
         self.executor = executor
+        self.segment_reference_dll = segment_reference_dll
         self._tokens: asyncio.Queue[None] = asyncio.Queue(maxsize=max_in_flight)
         for _ in range(max_in_flight):
             self._tokens.put_nowait(None)
@@ -59,7 +68,11 @@ class AnalysisService:
         *,
         source: SourceReceipt | None = None,
         include_difficulty: bool = True,
+        include_segments: bool | None = None,
     ) -> SaveAnalysisOutcome:
+        reference = self.segment_reference_dll if include_segments is not False else None
+        if include_segments is True and reference is None:
+            raise AnalysisUnavailableError("Segment provider is not configured")
         try:
             self._tokens.get_nowait()
         except asyncio.QueueEmpty:
@@ -76,7 +89,7 @@ class AnalysisService:
             try:
                 # No files are written. Only compact metadata/results return from the CPU process.
                 future = loop.run_in_executor(
-                    self.executor, prepare_analysis, bytes(data), include_difficulty
+                    self.executor, prepare_analysis, bytes(data), include_difficulty, reference
                 )
                 try:
                     prepared = await asyncio.shield(future)

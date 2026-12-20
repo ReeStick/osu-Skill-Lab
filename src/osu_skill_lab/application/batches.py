@@ -79,15 +79,18 @@ class BatchCapacityError(RuntimeError):
 
 
 class BatchService:
-    def __init__(self, database: Database) -> None:
+    def __init__(self, database: Database, *, include_segments: bool = False) -> None:
         self.database = database
+        self.include_segments = include_segments
 
     async def submit(self, request: BatchRequest, key: UUID) -> BatchView:
         from osu_skill_lab.infrastructure import job_repository
 
         try:
             async with self.database.session() as session, session.begin():
-                return await job_repository.submit(session, request, key)
+                return await job_repository.submit(
+                    session, request, key, include_segments=self.include_segments
+                )
         except (SQLAlchemyError, PostgresError, OSError, TimeoutError) as exc:
             logger.warning("Batch persistence unavailable (%s)", type(exc).__name__)
             raise AnalysisUnavailableError("Batch storage unavailable") from None

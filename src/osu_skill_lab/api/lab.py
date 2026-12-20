@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi import Path as PathParameter
 from fastapi.responses import FileResponse
 
+from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot
 from osu_skill_lab.application.lab_contracts import (
     CollectionPage,
     DatasetView,
@@ -28,6 +29,7 @@ from osu_skill_lab.application.lab_service import (
     LabService,
     LabUnavailable,
 )
+from osu_skill_lab.application.segment_contracts import SegmentSearch, SegmentSearchPage
 
 router = APIRouter(prefix="/lab", tags=["label-workbench"])
 ASSETS = Path(__file__).resolve().parents[1] / "web"
@@ -76,6 +78,24 @@ async def collection(
 ) -> CollectionPage:
     async with _errors():
         return await service.collection(after_id=after_id, search=q.strip(), limit=limit)
+
+
+@router.get("/api/segments/search", response_model=SegmentSearchPage)
+async def search_segments(
+    filters: Annotated[SegmentSearch, Query()], service: Service
+) -> SegmentSearchPage:
+    async with _errors():
+        return await service.segment_search(filters)
+
+
+@router.get("/api/analyses/{analysis_id}/segments", response_model=SegmentSnapshot | None)
+async def timeline(
+    analysis_id: Annotated[int, PathParameter(gt=0, le=2**63 - 1)],
+    service: Service,
+    identity_sha256: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
+) -> SegmentSnapshot | None:
+    async with _errors():
+        return await service.timeline(analysis_id, identity_sha256)
 
 
 @router.get("/api/tags", response_model=list[TagView])

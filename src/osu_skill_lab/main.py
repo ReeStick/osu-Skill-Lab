@@ -35,8 +35,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         executor = ProcessPoolExecutor(max_workers=2)
         training_executor = ProcessPoolExecutor(max_workers=1)
         app.state.database = database
-        app.state.analysis_service = AnalysisService(database, executor, max_in_flight=2)
-        app.state.batch_service = BatchService(database)
+        app.state.analysis_service = AnalysisService(
+            database,
+            executor,
+            max_in_flight=2,
+            segment_reference_dll=configuration.segment_reference_dll,
+        )
+        app.state.batch_service = BatchService(
+            database, include_segments=configuration.segment_reference_dll is not None
+        )
         app.state.lab_service = LabService(
             database, training_executor, ModelArtifactStore(configuration.model_artifact_directory)
         )

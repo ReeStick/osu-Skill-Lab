@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from osu_skill_lab.analysis.difficulty import DIFFICULTY_CONFIGURATION
 from osu_skill_lab.application.contracts import SaveAnalysisOutcome
+from osu_skill_lab.application.segment_preparation import segment_configuration
 from osu_skill_lab.application.service import AnalysisService
 from osu_skill_lab.application.sources import MirrorError, SourceReceipt
 from osu_skill_lab.infrastructure.hinamizawa import HinamizawaClient
@@ -45,7 +46,7 @@ class MirrorImportService:
         self._tokens: asyncio.Queue[None] = asyncio.Queue(maxsize=max_in_flight)
         for _ in range(max_in_flight):
             self._tokens.put_nowait(None)
-        self._cache: OrderedDict[tuple[int, bool], CachedImport] = OrderedDict()
+        self._cache: OrderedDict[tuple[int, bool, bool], CachedImport] = OrderedDict()
 
     async def import_id(
         self,
@@ -54,7 +55,10 @@ class MirrorImportService:
         expected_sha256: str | None = None,
         before_analysis: Callable[[SourceReceipt], Awaitable[None]] | None = None,
         include_difficulty: bool = True,
+        include_segments: bool | None = None,
     ) -> SaveAnalysisOutcome:
+        if include_segments is None:
+            include_segments = self.analyses.segment_reference_dll is not None
         try:
             self._tokens.get_nowait()
         except asyncio.QueueEmpty:
@@ -94,7 +98,7 @@ class MirrorImportService:
                         "mirror_checksum_mismatch",
                         "Mirror metadata differs from a recent official checksum observation",
                     )
-                cache_key = (beatmap_id, include_difficulty)
+                cache_key = (beatmap_id, include_difficulty, include_segments)
                 cached = self._cache.get(cache_key)
                 if (
                     cached is not None
@@ -119,13 +123,25 @@ class MirrorImportService:
                     yield downloaded.data
 
                 outcome = await self.analyses.analyze_stream(
-                    chunks(), source=downloaded.receipt, include_difficulty=include_difficulty
+                    chunks(),
+                    source=downloaded.receipt,
+                    include_difficulty=include_difficulty,
+                    include_segments=include_segments,
                 )
                 # Permit retry after a transient native calculation failure.
-                if include_difficulty and any(
-                    snapshot.status == "failed"
-                    and snapshot.configuration == DIFFICULTY_CONFIGURATION
-                    for snapshot in outcome.record.difficulty_snapshots
+                if (
+                    include_difficulty
+                    and any(
+                        snapshot.status == "failed"
+                        and snapshot.configuration == DIFFICULTY_CONFIGURATION
+                        for snapshot in outcome.record.difficulty_snapshots
+                    )
+                    or include_segments
+                    and any(
+                        snapshot.status == "failed"
+                        and snapshot.configuration == segment_configuration()
+                        for snapshot in outcome.record.segment_snapshots
+                    )
                 ):
                     self._cache.pop(cache_key, None)
                     return outcome

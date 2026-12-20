@@ -43,6 +43,9 @@ def exercise_migrations(connection: Connection) -> None:
         "osu_beatmap_matches",
         "performance_snapshots",
         "provider_budgets",
+        "segment_candidates",
+        "segment_snapshots",
+        "segment_windows",
     ]
 
 

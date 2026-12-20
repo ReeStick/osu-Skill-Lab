@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata
 from osu_skill_lab.analysis.difficulty import DifficultySnapshot, difficulty_identity
 from osu_skill_lab.analysis.features import BasicFeatures
 from osu_skill_lab.analysis.models import DifficultySettings
@@ -15,8 +16,13 @@ from osu_skill_lab.application.contracts import (
 )
 from osu_skill_lab.application.osu_metadata import OsuMetadata
 from osu_skill_lab.application.preparation import PreparedAnalysis
+from osu_skill_lab.application.segment_preparation import segment_identity
 from osu_skill_lab.application.sources import SourceObservation
-from osu_skill_lab.infrastructure import difficulty_repository, source_repository
+from osu_skill_lab.infrastructure import (
+    difficulty_repository,
+    segment_repository,
+    source_repository,
+)
 from osu_skill_lab.infrastructure.models import AnalysisResult, BeatmapInput, OsuBeatmapMatch
 
 
@@ -26,6 +32,7 @@ def _record(
     match: OsuBeatmapMatch | None,
     sources: tuple[SourceObservation, ...] = (),
     snapshots: tuple[DifficultySnapshot, ...] = (),
+    segments: tuple[SegmentMetadata, ...] = (),
 ) -> AnalysisRecord:
     metadata = (
         OsuMetadata(
@@ -89,6 +96,7 @@ def _record(
         ),
         result.created_at,
         snapshots,
+        segments,
     )
 
 
@@ -106,12 +114,14 @@ async def get_analysis(session: AsyncSession, analysis_id: int) -> AnalysisRecor
         return None
     sources = await source_repository.list_sources(session, [row[1].id])
     snapshots = await difficulty_repository.list_snapshots(session, [row[1].id])
+    segments = await segment_repository.list_snapshots(session, [row[1].id])
     return _record(
         row[0],
         row[1],
         row[2],
         sources=sources.get(row[1].id, ()),
         snapshots=snapshots.get(row[1].id, ()),
+        segments=segments.get(row[1].id, ()),
     )
 
 
@@ -134,6 +144,9 @@ async def list_analyses(
     snapshots = await difficulty_repository.list_snapshots(
         session, list({row[1].id for row in rows[:limit]})
     )
+    segments = await segment_repository.list_snapshots(
+        session, list({row[1].id for row in rows[:limit]})
+    )
     items = tuple(
         _record(
             row[0],
@@ -141,6 +154,7 @@ async def list_analyses(
             row[2],
             sources=sources.get(row[1].id, ()),
             snapshots=snapshots.get(row[1].id, ()),
+            segments=segments.get(row[1].id, ()),
         )
         for row in rows[:limit]
     )
@@ -149,6 +163,15 @@ async def list_analyses(
 
 async def save_analysis(session: AsyncSession, candidate: PreparedAnalysis) -> SaveAnalysisOutcome:
     snapshot = candidate.engine_difficulty
+    segment = candidate.segment_snapshot
+    if segment is not None and (
+        segment.parser_version != candidate.parser_version
+        or segment.identity_sha256
+        != segment_identity(
+            candidate.source_sha256.hex(), candidate.parser_version, segment.configuration
+        )
+    ):
+        raise ValueError("Segment snapshot belongs to a different input or configuration")
     if snapshot is not None and (
         snapshot.parser_version != candidate.parser_version
         or snapshot.identity_sha256
@@ -213,6 +236,8 @@ async def save_analysis(session: AsyncSession, candidate: PreparedAnalysis) -> S
         raise RuntimeError("Analysis conflict resolved without a visible row")
     if snapshot is not None:
         created = await difficulty_repository.save_snapshot(session, input_id, snapshot) or created
+    if segment is not None:
+        created = await segment_repository.save_snapshot(session, input_id, segment) or created
     record = await get_analysis(session, result_id)
     if record is None:
         raise RuntimeError("Saved analysis is not visible")

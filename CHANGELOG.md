@@ -6,6 +6,9 @@
 
 ### Added
 
+- Миграция 0009, сохранение локальных окон и исследовательских candidate
+  spans, versioned search и интерактивный таймлайн в `/lab` с checksum-verified seek.
+  Docker image включает pinned .NET 8 reference для CPU workers.
 - `inspect-pattern-candidates` v2 с таймкодами, локальными интервалами,
   геометрией дуг, bursts, cutstream и wide slider-involved transitions.
   Исследовательские кандидаты и coverage доступны в offline JSONL.

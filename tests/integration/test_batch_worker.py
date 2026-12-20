@@ -82,8 +82,9 @@ def request(*ids: int) -> BatchRequest:
     return BatchRequest.model_validate({"items": [{"beatmap_id": item} for item in ids]})
 
 
+@pytest.mark.parametrize("profile", ["difficulty", "segments", "old-job-on-segment-worker"])
 async def test_batch_and_upload_share_completed_snapshot(
-    database: Database, cpu: ProcessPoolExecutor, data: bytes, broker_url: str
+    database: Database, cpu: ProcessPoolExecutor, data: bytes, broker_url: str, profile: str
 ) -> None:
     data = (
         data.replace(b",ignored,ignored,ignored,", b",0,0,100,")
@@ -91,14 +92,21 @@ async def test_batch_and_upload_share_completed_snapshot(
         .replace(b",ignored,ignored,missing.wav", b"")
         .replace(b",2600,missing-sample.wav", b",2600")
     )
-    analyses = AnalysisService(database, cpu)
+    reference = None
+    if profile != "difficulty":
+        value = os.getenv("OSU_REFERENCE_DLL")
+        if not value:
+            pytest.skip("Set OSU_REFERENCE_DLL for the pinned geometry reference")
+        reference = Path(value)
+    segments = profile == "segments"
+    analyses = AnalysisService(database, cpu, segment_reference_dll=reference)
 
     async def chunks() -> AsyncIterator[bytes]:
         yield data
 
-    upload = await analyses.analyze_stream(chunks())
+    upload = await analyses.analyze_stream(chunks(), include_segments=segments)
     assert upload.record.difficulty_snapshots[0].status == "complete"
-    batch = await BatchService(database).submit(request(123), uuid4())
+    batch = await BatchService(database, include_segments=segments).submit(request(123), uuid4())
     api = client(data, [])
     worker = ImportWorker(database, MirrorImportService(api, analyses))
     queue_name = "test." + uuid4().hex
@@ -119,6 +127,10 @@ async def test_batch_and_upload_share_completed_snapshot(
         assert (
             stored is not None and stored.difficulty_snapshots == upload.record.difficulty_snapshots
         )
+        assert stored.segment_snapshots == upload.record.segment_snapshots
+        assert bool(stored.segment_snapshots) == segments
+        if segments:
+            assert stored.segment_snapshots[0].status == "complete"
         async with database.session() as session:
             assert await session.scalar(select(func.count()).select_from(DifficultyResult)) == 1
     finally:

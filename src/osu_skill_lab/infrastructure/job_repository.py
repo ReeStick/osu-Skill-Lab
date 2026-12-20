@@ -81,7 +81,9 @@ async def get_batch(session: AsyncSession, batch_id: UUID) -> BatchView | None:
     )
 
 
-async def submit(session: AsyncSession, request: BatchRequest, key: UUID) -> BatchView:
+async def submit(
+    session: AsyncSession, request: BatchRequest, key: UUID, *, include_segments: bool = False
+) -> BatchView:
     # Global admission serialization; also makes concurrent idempotency replays atomic.
     await session.execute(text("SELECT pg_advisory_xact_lock(73519241)"))
     existing = await session.scalar(
@@ -99,7 +101,7 @@ async def submit(session: AsyncSession, request: BatchRequest, key: UUID) -> Bat
     )
     if (active or 0) + len(request.items) > MAX_ACTIVE_JOBS:
         raise BatchCapacityError("Active batch item capacity is full")
-    algorithm, parser, config = full_pipeline_identity()
+    algorithm, parser, config = full_pipeline_identity(include_segments)
     batch = AnalysisBatch(
         id=uuid4(),
         idempotency_key=key,
