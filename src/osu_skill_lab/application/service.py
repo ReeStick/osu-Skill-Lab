@@ -69,6 +69,7 @@ class AnalysisService:
         source: SourceReceipt | None = None,
         include_difficulty: bool = True,
         include_segments: bool | None = None,
+        legacy_segments: bool = False,
     ) -> SaveAnalysisOutcome:
         reference = self.segment_reference_dll if include_segments is not False else None
         if include_segments is True and reference is None:
@@ -89,7 +90,12 @@ class AnalysisService:
             try:
                 # No files are written. Only compact metadata/results return from the CPU process.
                 future = loop.run_in_executor(
-                    self.executor, prepare_analysis, bytes(data), include_difficulty, reference
+                    self.executor,
+                    prepare_analysis,
+                    bytes(data),
+                    include_difficulty,
+                    reference,
+                    *((True,) if legacy_segments else ()),
                 )
                 try:
                     prepared = await asyncio.shield(future)

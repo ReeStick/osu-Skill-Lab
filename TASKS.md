@@ -1,5 +1,26 @@
 # Текущее состояние
 
+## Приоритет — качество поиска по скиллсетам
+
+[Аудит и результаты v3](docs/experiments/2026-12-20-skill-search.md),
+[ручная проверка](docs/architecture/manual-skill-test.md).
+
+- [x] Закрепить v2 baseline, независимые публичные manifests и регрессии.
+- [x] v3: осевая линейность, относительный spacing cutstream, целые группы
+  burst/spaced burst с terminal slider head, группы slider jumps.
+- [x] Версионированный NM каталог и поиск по выраженности (0010), evidence,
+  SQL keyset pagination и отдельный фильтр `/lab`.
+- [x] Проверить в PostgreSQL, Chromium и на новых mapset groups.
+- [ ] Исправить оставшиеся пропуски Signal, cutstream, jump и слабую
+  избирательность slider jump. Проверить ложные срабатывания linear jump.
+- [ ] Собрать полностью просмотренные независимые mapset groups и диапазоны,
+  включая контрпримеры всех восьми паттернов. Рассчитать IoU, precision/recall/F1,
+  Precision@10 и NDCG@10, сравнить с coverage/BPM/SR.
+- [ ] Подтвердить критерий публикации каждого тега (8/10 и преимущество над
+  baseline), пока показывать экспериментальную выдачу.
+
+## История выполненных срезов
+
 ## M3 — актуальные задачи на 20 декабря 2026 года
 
 Первый NoMod difficulty provider и расширенные offline gameplay measurements

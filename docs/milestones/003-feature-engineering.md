@@ -26,6 +26,7 @@ Scope refined 2026-12-19: ADR-0012, общий каталог и объясни�
   context и decayed load; pattern v2 проверен на новых группах. Исследование
   выявило пропуски на независимых указаниях на время.
   [Отчёт](../experiments/2026-12-20-pattern-v2.md).
+- [x] Экспериментальный профиль v3 и поиск по выраженности в /lab (0010).
 - [ ] Проверить spaced-stream candidates на независимых публичных фрагментах;
   effective geometry, контрпримеры и сравнение с BPM/SR baseline.
 - [x] Первый каталог с evidence по участкам и переходом в checksum-verified

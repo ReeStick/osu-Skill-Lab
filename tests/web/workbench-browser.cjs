@@ -101,6 +101,11 @@ const server = http.createServer(async (req, res) => {
         matches.length > limit ? matches[limit - 1].analysis_id : null,
     });
   }
+  if (url.pathname === "/lab/api/skills/search") {
+    assert.equal(url.searchParams.get("skill"), "jump");
+    assert.equal(url.searchParams.has("after_id"), false);
+    return json({rows:[{row:rows[0], evidence:segmentCandidate, identity_sha256:segmentIdentity, coverage:0.25}], next_cursor:null,covered_maps:1,catalogue_maps:rows.length});
+  }
   if (url.pathname === "/lab/api/segments/search") {
     assert.equal(url.searchParams.get("candidate"), "jump");
     assert.equal(url.searchParams.get("min_notes"), "5");
@@ -383,6 +388,9 @@ const server = http.createServer(async (req, res) => {
     assert(
       (await page.locator("#collection-status").innerText()).includes("1/61"),
     );
+    await page.selectOption("#skill-search", "jump");
+    await page.waitForFunction(() => document.querySelector(".map-row")?.textContent.includes("25.0%"));
+    await page.waitForFunction(() => document.querySelector("#seek").value === "2200");
     await page.click("#segment-reset");
     await page.waitForFunction(
       () => document.querySelectorAll(".map-row").length === 50,

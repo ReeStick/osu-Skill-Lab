@@ -94,6 +94,7 @@ mypy, миграции и запуск Docker API. Подробности и р�
 
 После `docker compose up --build --wait api dispatcher worker` откройте
 [http://localhost:8000/lab](http://localhost:8000/lab).
+[Ручная проверка поиска по скиллсетам](docs/architecture/manual-skill-test.md).
 Отдельная сборка frontend/Node не нужна; при запуске через uvicorn путь тот же.
 
 Карты выбираются справа; доступны светлая и тёмная темы. «Аналитика» показывает

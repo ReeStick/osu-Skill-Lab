@@ -16,6 +16,8 @@ Scope change: владелец разрешил UI/разметку до зав�
 - [x] CPU process, bounded training admission и корректная отмена HTTP.
 - [x] PostgreSQL migration/lineage, portable artifacts/hash guards и Compose volume.
 - [x] Целевые CPU/PostgreSQL/JS тесты и сценарий в Chrome, включая мобильную ширину.
+- [x] Экспериментальный поиск по выраженности восьми текущих паттернов,
+  с evidence и сохранением версий. [Отчёт](../experiments/2026-12-20-skill-search.md).
 - [ ] Независимые публичные примеры, контрпримеры, grouped test и анализ ошибок.
 - [ ] Подтверждённая полезность признаков, качество поиска, UI latency benchmark.
 - [x] Сбор и импорт/экспорт подборок по MD5, official lazer importer проверен

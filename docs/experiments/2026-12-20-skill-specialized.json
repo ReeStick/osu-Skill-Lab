@@ -1,0 +1,60 @@
+{
+  "selection": "Community recommendations for spaced bursts and slider jumps. Weak positive evidence, no complete graded ranges.",
+  "examples": [
+    {
+      "beatmap_id": 2263835,
+      "mapset_id": 1082270,
+      "title": "Ievan Polkka x Fubuki (Hamburgaga Remix)",
+      "difficulty": "Corn",
+      "sha256": "b37c01433ca5e4508dd5d700cf7b4fe8273ac8270eaf509a1ca5540da8c93ae6",
+      "md5": "e3136121cd8362fb668c5f64a2f2c3cb",
+      "format_header": "osu file format v14",
+      "source": "https://www.reddit.com/r/osugame/comments/lzx7wg",
+      "target": "spaced_burst",
+      "top_tag_votes": {
+        "skillset/alt": 1
+      },
+      "website_sr": 4.03436,
+      "website_bpm": 120
+    },
+    {
+      "beatmap_id": 2615748,
+      "mapset_id": 1254404,
+      "title": "Xevel",
+      "difficulty": "Extreme",
+      "sha256": "cab376050e71651efb0d31c731169a285946b54a75253755663537f77525bdae",
+      "md5": "d3e1b4ed8e7eb8ed5dbe65659f8ca47e",
+      "format_header": "osu file format v14",
+      "source": "https://osu.ppy.sh/community/forums/topics/1765790",
+      "target": "spaced_burst",
+      "top_tag_votes": {
+        "skillset/streams": 136,
+        "streams/flow aim": 84,
+        "expression/simple": 54,
+        "streams/spaced streams": 39,
+        "streams/bursts": 37,
+        "skillset/jumps": 20,
+        "streams/speed": 3,
+        "expression/difficulty spike": 2
+      },
+      "website_sr": 6.05005,
+      "website_bpm": 185
+    },
+    {
+      "beatmap_id": 1052353,
+      "mapset_id": 494225,
+      "title": "Beastmode",
+      "difficulty": "GONE WILD",
+      "sha256": "83c50b8844f5b282e3d27d2cd7464bc18fdde165762a8800eda3a81859c190d6",
+      "md5": "f33734f7cf555d4ffa83aeb464c27f9b",
+      "format_header": "osu file format v14",
+      "source": "https://www.reddit.com/r/osugame/comments/htyfts",
+      "target": "slider_jump",
+      "top_tag_votes": {
+        "expression/simple": 1
+      },
+      "website_sr": 5.40489,
+      "website_bpm": 174
+    }
+  ]
+}

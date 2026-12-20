@@ -46,7 +46,7 @@ class MirrorImportService:
         self._tokens: asyncio.Queue[None] = asyncio.Queue(maxsize=max_in_flight)
         for _ in range(max_in_flight):
             self._tokens.put_nowait(None)
-        self._cache: OrderedDict[tuple[int, bool, bool], CachedImport] = OrderedDict()
+        self._cache: OrderedDict[tuple[int, bool, bool, bool], CachedImport] = OrderedDict()
 
     async def import_id(
         self,
@@ -56,6 +56,7 @@ class MirrorImportService:
         before_analysis: Callable[[SourceReceipt], Awaitable[None]] | None = None,
         include_difficulty: bool = True,
         include_segments: bool | None = None,
+        legacy_segments: bool = False,
     ) -> SaveAnalysisOutcome:
         if include_segments is None:
             include_segments = self.analyses.segment_reference_dll is not None
@@ -98,7 +99,7 @@ class MirrorImportService:
                         "mirror_checksum_mismatch",
                         "Mirror metadata differs from a recent official checksum observation",
                     )
-                cache_key = (beatmap_id, include_difficulty, include_segments)
+                cache_key = (beatmap_id, include_difficulty, include_segments, legacy_segments)
                 cached = self._cache.get(cache_key)
                 if (
                     cached is not None
@@ -127,6 +128,7 @@ class MirrorImportService:
                     source=downloaded.receipt,
                     include_difficulty=include_difficulty,
                     include_segments=include_segments,
+                    **({"legacy_segments": True} if legacy_segments else {}),
                 )
                 # Permit retry after a transient native calculation failure.
                 if (
@@ -139,7 +141,7 @@ class MirrorImportService:
                     or include_segments
                     and any(
                         snapshot.status == "failed"
-                        and snapshot.configuration == segment_configuration()
+                        and snapshot.configuration == segment_configuration(legacy_segments)
                         for snapshot in outcome.record.segment_snapshots
                     )
                 ):

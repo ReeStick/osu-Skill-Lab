@@ -104,6 +104,8 @@ function renderRows() {
         node("strong", row.title || "Без названия"),
         node("small", `${row.artist} · ${row.version}`),
       );
+      if (row.skillCoverage != null)
+        b.append(node("small", `Покрытие переходов · ${(row.skillCoverage * 100).toFixed(1)}%`));
       if (row.segmentEvidence)
         b.append(
           node("small", evidenceLabel(row.segmentEvidence), "segment-hit"),
@@ -237,12 +239,19 @@ async function collection(append = false) {
       limit: 50,
     });
     let page;
-    if (state.segmentFilters) {
-      for (const [key, value] of state.segmentFilters) params.set(key, value);
-      const result = await api("/segments/search?" + params);
+    const skill = $("skill-search").value;
+    if (state.segmentFilters || skill) {
+      for (const [key, value] of state.segmentFilters || []) params.set(key, value);
+      if (skill) {
+        params.delete("after_id");
+        params.set("skill", skill);
+        if (append) params.set("cursor", state.cursor);
+      }
+      const result = await api((skill ? "/skills/search?" : "/segments/search?") + params);
       page = {
         rows: result.rows.map((hit) => ({
           ...hit.row,
+          skillCoverage: hit.coverage,
           segmentEvidence: hit.evidence,
           segmentIdentity: hit.identity_sha256,
         })),
@@ -398,7 +407,14 @@ $("search").oninput = () => {
   state.q = $("search").value.trim();
   searchTimer = setTimeout(() => collection(), 250);
 };
+$("skill-search").onchange = () => {
+  state.segmentFilters = null;
+  $("segment-search-form").reset();
+  updateWindowFilters();
+  collection();
+};
 $("segment-search-form").onsubmit = (event) => {
+  $("skill-search").value = "";
   event.preventDefault();
   state.segmentFilters = [...new FormData(event.currentTarget)].filter(
     ([, value]) => value !== "",
@@ -412,6 +428,7 @@ function updateWindowFilters() {
 }
 $("segment-search-kind").onchange = updateWindowFilters;
 $("segment-reset").onclick = () => {
+  $("skill-search").value = "";
   $("segment-search-form").reset();
   updateWindowFilters();
   state.segmentFilters = null;
@@ -499,6 +516,7 @@ $("upload-files").onchange = async (event) => {
         failures.push(`${file.name}: ${error.message}`);
       }
     }
+    $("skill-search").value = "";
     state.q = "";
     state.segmentFilters = null;
     $("segment-search-form").reset();

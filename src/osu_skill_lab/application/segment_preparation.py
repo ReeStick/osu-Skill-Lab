@@ -5,7 +5,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
 
-from osu_skill_lab.analysis import gameplay, gameplay_segments, pattern_candidates, visual_context
+from osu_skill_lab.analysis import (
+    gameplay,
+    gameplay_segments,
+    pattern_candidates,
+    skill_patterns,
+    skill_ranking,
+    visual_context,
+)
 from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot, WindowValues
 from osu_skill_lab.analysis.difficulty import canonical_sha256
 from osu_skill_lab.analysis.models import ParsedBeatmap
@@ -18,9 +25,17 @@ MAX_WINDOWS = 2048
 MAX_CANDIDATES = 4096
 
 
-def segment_configuration() -> dict[str, object]:
+def segment_configuration(legacy: bool = False) -> dict[str, object]:
     return {
-        "schema_version": "catalogue-segments/1",
+        "schema_version": "catalogue-segments/1" if legacy else "catalogue-segments/2",
+        **(
+            {}
+            if legacy
+            else {
+                "skill_rule": asdict(skill_patterns.SKILL_RULE),
+                "ranking_version": skill_ranking.VERSION,
+            }
+        ),
         "provider": "ppy.osu.Game.Rulesets.Osu",
         "package_version": reference_geometry.PACKAGE_VERSION,
         "upstream_revision": reference_geometry.UPSTREAM_REVISION,
@@ -29,7 +44,7 @@ def segment_configuration() -> dict[str, object]:
         "segment_version": gameplay_segments.VERSION,
         "visual_version": visual_context.VERSION,
         "visual_schema": visual_context.REFERENCE_SCHEMA,
-        "pattern_version": pattern_candidates.VERSION,
+        "pattern_version": pattern_candidates.VERSION if legacy else skill_patterns.VERSION,
         "pattern_rule": asdict(RULE),
         "interval_tolerance": ANCHOR_TOLERANCE,
         "query": asdict(QUERY),
@@ -51,14 +66,16 @@ def segment_identity(source_sha256: str, parser_version: str, config: dict[str, 
     ).hex()
 
 
-def prepare_segments(data: bytes, beatmap: ParsedBeatmap, reference_dll: Path) -> SegmentSnapshot:
+def prepare_segments(
+    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, legacy: bool = False
+) -> SegmentSnapshot:
     start = perf_counter()
-    config = segment_configuration()
+    config = segment_configuration(legacy)
     identity = segment_identity(beatmap.source_sha256, beatmap.parser_version, config)
     error = None
     try:
         segments, patterns = reference_geometry.inspect_catalogue(
-            data, beatmap, reference_dll, QUERY
+            data, beatmap, reference_dll, QUERY, legacy=legacy
         )
         if len(segments.segments) > MAX_WINDOWS or len(patterns.spans) > MAX_CANDIDATES:
             error = "catalogue_row_limit"

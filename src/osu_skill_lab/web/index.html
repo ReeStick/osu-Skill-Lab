@@ -101,7 +101,7 @@
             <h2>Участки карты</h2>
             <select id="timeline-kind" aria-label="Тип участка">
               <option value="windows">Измерения</option>
-              <option value="candidates">Кандидаты v2</option>
+              <option value="candidates">Кандидаты паттернов</option>
             </select>
           </div>
           <p id="segment-status" class="hint" role="status">Выбери карту</p>
@@ -191,6 +191,14 @@
           placeholder="Название, артист, difficulty…"
           aria-label="Поиск по всей коллекции"
         />
+        <label for="skill-search">Скиллсет карты · эксперимент</label>
+        <select id="skill-search">
+          <option value="">Все карты</option>
+          <option value="jump">Jump</option><option value="linear_jump">Linear jump</option>
+          <option value="stream">Stream</option><option value="spaced_stream">Spaced stream</option>
+          <option value="burst">Burst</option><option value="spaced_burst">Spaced burst</option>
+          <option value="cutstream">Cutstream</option><option value="slider_jump">Slider jump</option>
+        </select>
         <details id="segment-search" class="details">
           <summary>Поиск по участкам</summary>
           <form id="segment-search-form" class="segment-filters">

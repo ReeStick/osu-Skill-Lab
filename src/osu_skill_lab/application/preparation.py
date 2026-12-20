@@ -67,7 +67,9 @@ def pipeline_identity() -> tuple[str, str, bytes]:
     return ALGORITHM_VERSION, PARSER_VERSION, analysis_configuration()[1]
 
 
-def full_pipeline_identity(include_segments: bool = False) -> tuple[str, str, bytes]:
+def full_pipeline_identity(
+    include_segments: bool = False, *, legacy: bool = False
+) -> tuple[str, str, bytes]:
     config: dict[str, object] = {
         "basic_configuration_sha256": analysis_configuration()[1].hex(),
         "basic_algorithm_version": ALGORITHM_VERSION,
@@ -76,16 +78,21 @@ def full_pipeline_identity(include_segments: bool = False) -> tuple[str, str, by
     if include_segments:
         from osu_skill_lab.application.segment_preparation import segment_configuration
 
-        config["segments"] = segment_configuration()
+        config["segments"] = segment_configuration(legacy)
     return (
-        "basic-difficulty-segments/1" if include_segments else "basic-and-difficulty/1",
+        ("basic-difficulty-segments/1" if legacy else "basic-difficulty-segments/2")
+        if include_segments
+        else "basic-and-difficulty/1",
         PARSER_VERSION,
         canonical_sha256(config),
     )
 
 
 def prepare_analysis(
-    data: bytes, include_difficulty: bool = False, segment_reference_dll: Path | None = None
+    data: bytes,
+    include_difficulty: bool = False,
+    segment_reference_dll: Path | None = None,
+    legacy_segments: bool = False,
 ) -> PreparedAnalysis | PreparationFailure:
     """Snapshot bytes are temporary; neither bytes nor parsed object arrays are returned."""
     try:
@@ -114,7 +121,7 @@ def prepare_analysis(
     if segment_reference_dll is not None:
         from osu_skill_lab.application.segment_preparation import prepare_segments
 
-        segment_snapshot = prepare_segments(data, beatmap, segment_reference_dll)
+        segment_snapshot = prepare_segments(data, beatmap, segment_reference_dll, legacy_segments)
     return PreparedAnalysis(
         bytes.fromhex(beatmap.source_sha256),
         hashlib.md5(data, usedforsecurity=False).digest(),

@@ -4,20 +4,27 @@ from typing import Literal, cast
 from sqlalchemy import func, insert, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.selectable import Subquery
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata, SegmentSnapshot, WindowValues
 from osu_skill_lab.analysis.difficulty import canonical_sha256
 from osu_skill_lab.analysis.pattern_candidates import PatternSpan
+from osu_skill_lab.analysis.skill_ranking import VERSION as RANKING_VERSION
+from osu_skill_lab.analysis.skill_ranking import summarize_skills
 from osu_skill_lab.application.lab_contracts import current_profile
 from osu_skill_lab.application.segment_contracts import (
     SegmentSearch,
     SegmentSearchHit,
     SegmentSearchPage,
+    SkillHit,
+    SkillPage,
+    SkillSearch,
 )
 from osu_skill_lab.application.segment_preparation import segment_configuration
 from osu_skill_lab.infrastructure import lab_repository
 from osu_skill_lab.infrastructure.models import AnalysisResult, BeatmapInput
 from osu_skill_lab.infrastructure.segment_models import (
+    MapSkill,
     SegmentCandidate,
     SegmentResult,
     SegmentWindow,
@@ -99,6 +106,10 @@ async def save_snapshot(session: AsyncSession, input_id: int, snapshot: SegmentS
                 for i, span in enumerate(snapshot.candidates)
             ],
         )
+    if snapshot.configuration.get("ranking_version") == RANKING_VERSION:
+        summaries = [dict(snapshot_id=snapshot_id, **asdict(s)) for s in summarize_skills(snapshot)]
+        if summaries:
+            await session.execute(insert(MapSkill), summaries)
     return True
 
 
@@ -143,7 +154,7 @@ async def current_timeline(
     )
 
 
-async def search_catalogue(session: AsyncSession, filters: SegmentSearch) -> SegmentSearchPage:
+def _catalogue(search: str) -> tuple[Subquery, Subquery, bytes]:
     profile = current_profile()
     config = canonical_sha256(segment_configuration())
     catalogue = (
@@ -155,8 +166,8 @@ async def search_catalogue(session: AsyncSession, filters: SegmentSearch) -> Seg
             AnalysisResult.configuration_sha256 == bytes.fromhex(profile.configuration_sha256),
         )
     )
-    if filters.q.strip():
-        query = filters.q.strip()
+    if search.strip():
+        query = search.strip()
         catalogue = catalogue.where(
             or_(
                 BeatmapInput.title.icontains(query, autoescape=True),
@@ -178,6 +189,11 @@ async def search_catalogue(session: AsyncSession, filters: SegmentSearch) -> Seg
         )
         .subquery()
     )
+    return current, covered, config
+
+
+async def search_catalogue(session: AsyncSession, filters: SegmentSearch) -> SegmentSearchPage:
+    current, covered, config = _catalogue(filters.q)
     total = await session.scalar(select(func.count()).select_from(current))
     available = await session.scalar(select(func.count()).select_from(covered))
     model: type[SegmentWindow] | type[SegmentCandidate] = (
@@ -236,4 +252,57 @@ async def search_catalogue(session: AsyncSession, filters: SegmentSearch) -> Seg
         covered_maps=available or 0,
         catalogue_maps=total or 0,
         configuration_sha256=config.hex(),
+    )
+
+
+async def search_skills(session: AsyncSession, filters: SkillSearch) -> SkillPage:
+    current, covered, _ = _catalogue(filters.q)
+    query = (
+        select(covered.c.id, covered.c.identity_sha256, MapSkill, SegmentCandidate)
+        .select_from(covered)
+        .join(MapSkill, MapSkill.snapshot_id == covered.c.snapshot_id)
+        .join(
+            SegmentCandidate,
+            (MapSkill.snapshot_id == SegmentCandidate.snapshot_id)
+            & (MapSkill.evidence_ordinal == SegmentCandidate.ordinal),
+        )
+        .where(MapSkill.skill == filters.skill)
+    )
+    if filters.cursor:
+        score, last_id = map(int, filters.cursor.split("."))
+        if last_id > 2**63 - 1:
+            raise ValueError("Invalid skill cursor")
+        query = query.where(
+            or_(MapSkill.score < score, (MapSkill.score == score) & (covered.c.id > last_id))
+        )
+    hits = (
+        await session.execute(
+            query.order_by(MapSkill.score.desc(), covered.c.id).limit(filters.limit + 1)
+        )
+    ).all()
+    page = hits[: filters.limit]
+    rows, _ = await lab_repository.dataset_rows(
+        session, None, limit=filters.limit, analysis_ids=[r[0] for r in page]
+    )
+    by_id = {r.analysis_id: r for r in rows}
+    return SkillPage(
+        rows=[
+            SkillHit(
+                row=by_id[i],
+                identity_sha256=identity.hex(),
+                evidence=candidate_values(span),
+                score=s.score,
+                coverage=s.coverage,
+                duration_ms=s.duration_ms,
+                sections=s.sections,
+                longest_transitions=s.longest_transitions,
+                peak_movement_mass=s.peak_movement_mass,
+            )
+            for i, identity, s, span in page
+            if i in by_id
+        ],
+        next_cursor=f"{page[-1][2].score}.{page[-1][0]}" if len(hits) > filters.limit else None,
+        covered_maps=await session.scalar(select(func.count()).select_from(covered)) or 0,
+        catalogue_maps=await session.scalar(select(func.count()).select_from(current)) or 0,
+        ranking_version=RANKING_VERSION,
     )

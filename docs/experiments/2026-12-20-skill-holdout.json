@@ -1,0 +1,393 @@
+{
+  "selection": "First evaluation of v3 on new sets. Selected by public map tags or recommended stream ranges before evaluating outputs. Map votes are positive-only.",
+  "examples": [
+    {
+      "beatmap_id": 161190,
+      "mapset_id": 51705,
+      "difficulty": "regenz's Insane",
+      "title": "Dreht sich!",
+      "source": "https://osu.ppy.sh/community/forums/topics/193194",
+      "format_header": "osu file format v10",
+      "sha256": "7f66d1e260be35e5c2a8036aca426bd7b7a75b82494a19a382a144b747704311",
+      "md5": "62e8acb92494822f9caa3f4264693d59",
+      "top_tag_votes": {
+        "skillset/streams": 3
+      },
+      "target": "stream",
+      "recommended_range": [
+        4826,
+        30771
+      ],
+      "website_sr": 4.63059,
+      "website_bpm": 148
+    },
+    {
+      "beatmap_id": 200134,
+      "mapset_id": 69369,
+      "difficulty": "Unity",
+      "title": "Fools of Damnation",
+      "source": "https://osu.ppy.sh/community/forums/topics/193194",
+      "format_header": "osu file format v12",
+      "sha256": "95e71ead38d137efd9670ca2d2c8e6b7d61b2a29d4b0f759f2b34893bf3e54f3",
+      "md5": "dbb554bbc2b1572854968efa0768d5cc",
+      "top_tag_votes": {
+        "skillset/streams": 9,
+        "meta/mega collab": 7,
+        "streams/bursts": 2,
+        "jumps/sharp": 1,
+        "streams/stamina": 1,
+        "jumps/squares": 1
+      },
+      "target": "stream",
+      "recommended_range": [
+        266215,
+        293820
+      ],
+      "website_sr": 5.21909,
+      "website_bpm": 150
+    },
+    {
+      "beatmap_id": 250180,
+      "mapset_id": 92542,
+      "difficulty": "Valhalla",
+      "title": "Seisen Spectale",
+      "source": "https://osu.ppy.sh/community/forums/topics/193194",
+      "format_header": "osu file format v12",
+      "sha256": "742f0fd6196efd500926c822ab5570ba27940990ab2156bf74775994ccfae903",
+      "md5": "6ab95f3213cd20889b756f8a7628186f",
+      "top_tag_votes": {
+        "skillset/streams": 1
+      },
+      "target": "stream",
+      "recommended_range": [
+        237399,
+        275831
+      ],
+      "website_sr": 4.78349,
+      "website_bpm": 153
+    },
+    {
+      "beatmap_id": 221777,
+      "mapset_id": 79498,
+      "difficulty": "Pretender",
+      "title": "The Pretender",
+      "source": "https://osu.ppy.sh/community/forums/topics/193194",
+      "format_header": "osu file format v12",
+      "sha256": "9aaa13380132e7d6a95bd47d9c7a3b11e77a26343db7508c96ac913dae0108ed",
+      "md5": "9d0a8fec2fe3f778334df6bdc60b113c",
+      "top_tag_votes": {
+        "skillset/streams": 124,
+        "expression/simple": 79,
+        "skillset/jumps": 66,
+        "style/geometric": 55,
+        "expression/repetition": 30,
+        "streams/bursts": 24,
+        "tech/slider tech": 17,
+        "streams/stamina": 16,
+        "jumps/sharp": 4,
+        "tech/aim control": 4,
+        "sliders/complex sv": 3,
+        "jumps/stamina": 1
+      },
+      "target": "stream",
+      "recommended_range": [
+        195904,
+        217973
+      ],
+      "website_sr": 5.97933,
+      "website_bpm": 174
+    },
+    {
+      "beatmap_id": 165416,
+      "mapset_id": 54409,
+      "difficulty": "Marathon",
+      "title": "BEMANI MEDLEY -bpm180-",
+      "source": "https://osu.ppy.sh/community/forums/topics/193194",
+      "format_header": "osu file format v12",
+      "sha256": "7364dde5a3b8a625951b4ddecd4664e57c2f2afb781029bf9e92a81a3c5a1e1e",
+      "md5": "215d20f2d54802156b4ba648ec5948ab",
+      "top_tag_votes": {
+        "meta/multi-song": 7,
+        "tech/finger control": 6,
+        "streams/bursts": 6,
+        "skillset/streams": 5,
+        "streams/stamina": 2,
+        "streams/doubles": 2
+      },
+      "target": "stream",
+      "recommended_range": [
+        274669,
+        296003
+      ],
+      "website_sr": 6.28876,
+      "website_bpm": 180
+    },
+    {
+      "beatmap_id": 134856,
+      "mapset_id": 40273,
+      "difficulty": "Extra",
+      "title": "Azul (Remix)",
+      "source": "https://osu.ppy.sh/community/forums/topics/193194",
+      "format_header": "osu file format v9",
+      "sha256": "e6a5f33dfc026aeda50bd1b9de978c5ba60d49e8d9e1f45881ddaa5623f50600",
+      "md5": "6e6954c6464a924240487d2b24254321",
+      "top_tag_votes": {
+        "skillset/streams": 4
+      },
+      "target": "stream",
+      "recommended_range": [
+        101323,
+        126246
+      ],
+      "website_sr": 6.36979,
+      "website_bpm": 195
+    },
+    {
+      "beatmap_id": 179070,
+      "mapset_id": 58422,
+      "difficulty": "Platinum",
+      "title": "neu",
+      "source": "https://osu.ppy.sh/community/forums/topics/193194",
+      "format_header": "osu file format v12",
+      "sha256": "7f55b8ed1272a22ff95da2d0c3d731015a7c7eaa017fefa6b67ea7363451c9a3",
+      "md5": "b305cddd30e72f42ecff7e7c51aee6dd",
+      "top_tag_votes": {
+        "skillset/streams": 15,
+        "streams/bursts": 13,
+        "streams/stamina": 13,
+        "tech/finger control": 10,
+        "style/geometric": 4,
+        "style/symmetrical": 2
+      },
+      "target": "stream",
+      "recommended_range": [
+        95845,
+        120029
+      ],
+      "website_sr": 6.68379,
+      "website_bpm": 198.48
+    },
+    {
+      "beatmap_id": 119238,
+      "mapset_id": 36988,
+      "difficulty": "PERNICIOUS",
+      "title": "EYES OF DEVILELIET",
+      "source": "https://osu.ppy.sh/community/forums/topics/193194",
+      "format_header": "osu file format v9",
+      "sha256": "f7ca7d60607cc051e7ea2f373b8c0cef1501305ff6908cf0f05165d4834c3d2f",
+      "md5": "08f19871b6afc29500bedd6bdaea60ef",
+      "top_tag_votes": {
+        "skillset/streams": 14,
+        "tech/aim control": 8,
+        "streams/stamina": 6,
+        "skillset/alt": 4,
+        "tech/finger control": 2
+      },
+      "target": "stream",
+      "recommended_range": [
+        127422,
+        152722
+      ],
+      "website_sr": 6.0273,
+      "website_bpm": 200
+    },
+    {
+      "beatmap_id": 4731228,
+      "mapset_id": 1288156,
+      "difficulty": "Extra",
+      "title": "Act My Age",
+      "source": "https://osu.ppy.sh/beatmapsets/1288156#osu/4731228",
+      "format_header": "osu file format v14",
+      "sha256": "c35b636c4e514e52aca52bcaf376e1c12539949f8438c6aa18d75db910336b0f",
+      "md5": "857297c54e1bc74032196b849a83d88a",
+      "top_tag_votes": {
+        "streams/bursts": 34,
+        "skillset/jumps": 26,
+        "jumps/linear": 14,
+        "expression/repetition": 10,
+        "tech/finger control": 8
+      },
+      "target": "jumps/linear",
+      "recommended_range": [],
+      "website_sr": 6.02294,
+      "website_bpm": 200
+    },
+    {
+      "beatmap_id": 3970329,
+      "mapset_id": 1923289,
+      "difficulty": "Zetsubou no Hana",
+      "title": "Jashin no Konrei, Gi wa Ai to Shiru.",
+      "source": "https://osu.ppy.sh/beatmapsets/1923289#osu/3970329",
+      "format_header": "osu file format v14",
+      "sha256": "2a335b15620ace3e647094b02b35c85fa059b0c24fecd5707f378b05c8db8c88",
+      "md5": "cd1a32b6f68755b179a82e8311a5c5c1",
+      "top_tag_votes": {
+        "streams/spaced streams": 106,
+        "skillset/streams": 85,
+        "streams/flow aim": 82,
+        "streams/stamina": 72,
+        "streams/bursts": 57,
+        "tech/finger control": 46,
+        "streams/speed": 40,
+        "style/messy": 37,
+        "jumps/stamina": 34,
+        "tech/aim control": 26,
+        "jumps/sharp": 19,
+        "jumps/linear": 16,
+        "expression/difficulty spike": 16,
+        "skillset/jumps": 14,
+        "skillset/precision": 10,
+        "jumps/cross-screen": 7,
+        "expression/progression": 6
+      },
+      "target": "streams/spaced streams",
+      "recommended_range": [],
+      "website_sr": 9.08334,
+      "website_bpm": 240
+    },
+    {
+      "beatmap_id": 4859465,
+      "mapset_id": 2279760,
+      "difficulty": "Astronic's Insane",
+      "title": "Hold Up Your Hearts (Again)",
+      "source": "https://osu.ppy.sh/beatmapsets/2279760#osu/4859465",
+      "format_header": "osu file format v14",
+      "sha256": "35c9817772aeeae5aa7346dd1147d37bb652524ec8da2be0a700b49921aea9f5",
+      "md5": "05e773fb3a17c0d0a1b4f1b97d30ebeb",
+      "top_tag_votes": {
+        "skillset/streams": 22,
+        "streams/cutstreams": 13,
+        "expression/simple": 11,
+        "streams/bursts": 2,
+        "tech/aim control": 1,
+        "skillset/alt": 1,
+        "jumps/stamina": 1
+      },
+      "target": "streams/cutstreams",
+      "recommended_range": [],
+      "website_sr": 5.09423,
+      "website_bpm": 174
+    },
+    {
+      "beatmap_id": 5234131,
+      "mapset_id": 2410556,
+      "difficulty": "HEAVENLY COLLAB",
+      "title": "DEAFHEAVEN",
+      "source": "https://osu.ppy.sh/beatmapsets/2410556#osu/5234131",
+      "format_header": "osu file format v14",
+      "sha256": "21c1647f245e93b25e35362ce52c35c2097089fd85994bff5396423de5d3a905",
+      "md5": "1e5de8b4840dabee7a052bd254957525",
+      "top_tag_votes": {
+        "skillset/jumps": 16,
+        "jumps/cross-screen": 12,
+        "expression/repetition": 3,
+        "tech/aim control": 2,
+        "skillset/reading": 2,
+        "jumps/back and forth": 2,
+        "expression/chaotic": 1,
+        "skillset/tech": 1,
+        "streams/bursts": 1,
+        "skillset/precision": 1
+      },
+      "target": "skillset/jumps",
+      "recommended_range": [],
+      "website_sr": 8.40497,
+      "website_bpm": 210
+    },
+    {
+      "beatmap_id": 5054932,
+      "mapset_id": 2332632,
+      "difficulty": "jump",
+      "title": "Make You Whole (freshly sqeezed mix)",
+      "source": "https://osu.ppy.sh/beatmapsets/2332632#osu/5054932",
+      "format_header": "osu file format v14",
+      "sha256": "9674f9a4758fe0a166f1cb3c56962a50767a427458009656f15a8557b1c7021c",
+      "md5": "c5b3cca6c326c6826823bc4a405a7a14",
+      "top_tag_votes": {
+        "skillset/jumps": 10,
+        "jumps/sharp": 10,
+        "tech/aim control": 10,
+        "jumps/cross-screen": 10,
+        "jumps/stamina": 10,
+        "style/messy": 4,
+        "jumps/wide": 4,
+        "expression/repetition": 3,
+        "expression/simple": 1
+      },
+      "target": "skillset/jumps",
+      "recommended_range": [],
+      "website_sr": 8.5765,
+      "website_bpm": 125.48
+    },
+    {
+      "beatmap_id": 2664322,
+      "mapset_id": 1282842,
+      "difficulty": "MAKE! SOME! NOISE!",
+      "title": "We Could Get More Machinegun Psystyle! (And More Genre Switches)",
+      "source": "https://osu.ppy.sh/beatmapsets/1282842#osu/2664322",
+      "format_header": "osu file format v14",
+      "sha256": "a52b2b395534cdd25ead0efdcd5d0c83d9ac3dca71edaf44368e1f77e1f1c7ef",
+      "md5": "fccc0d751993723ccb24e517d55063a3",
+      "top_tag_votes": {
+        "skillset/tech": 12,
+        "skillset/alt": 11,
+        "tech/slider tech": 5,
+        "streams/bursts": 5,
+        "expression/progression": 4
+      },
+      "target": "streams/bursts",
+      "recommended_range": [],
+      "website_sr": 7.51092,
+      "website_bpm": 160
+    },
+    {
+      "beatmap_id": 3082727,
+      "mapset_id": 825086,
+      "difficulty": "Miss Wanna Die - 1",
+      "title": "Jump Training #1",
+      "source": "https://osu.ppy.sh/beatmapsets/825086#osu/3082727",
+      "format_header": "osu file format v14",
+      "sha256": "fdc3ed2a952f581290a323d320f2682f6d688066a840f97cf282093890cf366c",
+      "md5": "76305fe18b89984fae4c8d2f9b17d4ca",
+      "top_tag_votes": {
+        "skillset/jumps": 174,
+        "tech/aim control": 115,
+        "jumps/linear": 83,
+        "streams/flow aim": 78,
+        "additions/keysounds": 3,
+        "additions/combo colours": 2,
+        "additions/custom skin": 1
+      },
+      "target": "skillset/jumps",
+      "recommended_range": [],
+      "website_sr": 3.38906,
+      "website_bpm": 132
+    },
+    {
+      "beatmap_id": 2654506,
+      "mapset_id": 1277657,
+      "difficulty": "MEGA M1LLI0N COLLAB",
+      "title": "M1LLI0N PP",
+      "source": "https://osu.ppy.sh/beatmapsets/1277657#osu/2654506",
+      "format_header": "osu file format v14",
+      "sha256": "1b89cf3e7709f9804c74ea6baf686a0cf73b91237ae1b193c8a135f7906d321c",
+      "md5": "e8983455534ebb6dbc27740943b4e436",
+      "top_tag_votes": {
+        "skillset/tech": 20,
+        "meta/mega collab": 18,
+        "streams/bursts": 15,
+        "tech/slider tech": 8,
+        "sliders/complex sv": 5,
+        "jumps/cross-screen": 3,
+        "skillset/jumps": 2,
+        "skillset/streams": 2,
+        "skillset/alt": 2,
+        "streams/doubles": 2
+      },
+      "target": "streams/bursts",
+      "recommended_range": [],
+      "website_sr": 8.59007,
+      "website_bpm": 234
+    }
+  ]
+}

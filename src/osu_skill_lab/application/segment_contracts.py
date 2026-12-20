@@ -42,3 +42,30 @@ class SegmentSearchPage(Contract):
     covered_maps: int
     catalogue_maps: int
     configuration_sha256: str
+
+
+class SkillSearch(Contract):
+    skill: Kind
+    q: str = Field(default="", max_length=200)
+    cursor: str | None = Field(default=None, pattern=r"^[0-9]{1,7}\.[0-9]{1,19}$")
+    limit: int = Field(default=50, ge=1, le=100)
+
+
+class SkillHit(Contract):
+    row: LabRow
+    identity_sha256: str
+    evidence: PatternSpan
+    score: int
+    coverage: float
+    duration_ms: float
+    sections: int
+    longest_transitions: int
+    peak_movement_mass: float
+
+
+class SkillPage(Contract):
+    rows: list[SkillHit]
+    next_cursor: str | None
+    covered_maps: int
+    catalogue_maps: int
+    ranking_version: str

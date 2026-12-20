@@ -6,7 +6,9 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
+    Index,
     Integer,
     LargeBinary,
     String,
@@ -54,6 +56,28 @@ class SegmentResult(Base):
     eligible_circle_transitions: Mapped[int | None] = mapped_column(Integer)
     examined_slider_transitions: Mapped[int | None] = mapped_column(Integer)
     eligible_slider_transitions: Mapped[int | None] = mapped_column(Integer)
+
+
+class MapSkill(Base):
+    __tablename__ = "map_skills"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["snapshot_id", "evidence_ordinal"],
+            ["segment_candidates.snapshot_id", "segment_candidates.ordinal"],
+            ondelete="CASCADE",
+        ),
+        Index("ix_map_skills_rank", "skill", "score", "snapshot_id"),
+    )
+    snapshot_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    skill: Mapped[str] = mapped_column(String(32), primary_key=True)
+    score: Mapped[int] = mapped_column(Integer)
+    evidence_ordinal: Mapped[int] = mapped_column(Integer)
+    covered_transitions: Mapped[int] = mapped_column(Integer)
+    coverage: Mapped[float] = mapped_column(Float)
+    duration_ms: Mapped[float] = mapped_column(Float)
+    sections: Mapped[int] = mapped_column(Integer)
+    longest_transitions: Mapped[int] = mapped_column(Integer)
+    peak_movement_mass: Mapped[float] = mapped_column(Float)
 
 
 class SegmentWindow(Base):

@@ -78,7 +78,9 @@ class ImportWorker:
         try:
             available = [pipeline_identity(), full_pipeline_identity()]
             if self.importer.analyses.segment_reference_dll is not None:
-                available.append(full_pipeline_identity(True))
+                available.extend(
+                    [full_pipeline_identity(True), full_pipeline_identity(True, legacy=True)]
+                )
             if job.identity not in available:
                 await self._fail(
                     job, "pipeline_version_mismatch", "Job requires a different pipeline"
@@ -96,7 +98,12 @@ class ImportWorker:
                 expected_sha256=job.expected_sha256,
                 before_analysis=pin,
                 include_difficulty=job.identity != pipeline_identity(),
-                include_segments=job.identity == full_pipeline_identity(True),
+                include_segments=job.identity in available[2:],
+                **(
+                    {"legacy_segments": True}
+                    if job.identity == full_pipeline_identity(True, legacy=True)
+                    else {}
+                ),
             )
             async with self.database.session() as session, session.begin():
                 if await job_repository.pin_source(

@@ -163,7 +163,12 @@ def inspect_segments(
 
 
 def inspect_catalogue(
-    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, query: SegmentQuery
+    data: bytes,
+    beatmap: ParsedBeatmap,
+    reference_dll: Path,
+    query: SegmentQuery,
+    *,
+    legacy: bool = False,
 ) -> tuple[SegmentReport, PatternReport]:
     reference = _reference_report(data, beatmap, reference_dll, gameplay=True, visual=True)
     objects, preprocessing = _decode_gameplay(reference)
@@ -183,7 +188,10 @@ def inspect_catalogue(
         upstream_revision=UPSTREAM_REVISION,
         package_version=PACKAGE_VERSION,
     )
-    return segments, measure_pattern_candidates(beatmap, gameplay)
+    from osu_skill_lab.analysis.skill_patterns import measure_skill_patterns
+
+    detector = measure_pattern_candidates if legacy else measure_skill_patterns
+    return segments, detector(beatmap, gameplay)
 
 
 def _decode_visual(report: dict[str, object]) -> tuple[VisualObject, ...]:

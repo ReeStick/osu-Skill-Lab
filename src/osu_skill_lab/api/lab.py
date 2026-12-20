@@ -35,7 +35,12 @@ from osu_skill_lab.application.lab_service import (
     LabService,
     LabUnavailable,
 )
-from osu_skill_lab.application.segment_contracts import SegmentSearch, SegmentSearchPage
+from osu_skill_lab.application.segment_contracts import (
+    SegmentSearch,
+    SegmentSearchPage,
+    SkillPage,
+    SkillSearch,
+)
 from osu_skill_lab.infrastructure.collection_file import (
     MAX_FILE_BYTES,
     CollectionEntry,
@@ -92,6 +97,12 @@ async def collection(
 ) -> CollectionPage:
     async with _errors():
         return await service.collection(after_id=after_id, search=q.strip(), limit=limit)
+
+
+@router.get("/api/skills/search", response_model=SkillPage)
+async def search_skills(filters: Annotated[SkillSearch, Query()], service: Service) -> SkillPage:
+    async with _errors():
+        return await service.skill_search(filters)
 
 
 @router.get("/api/segments/search", response_model=SegmentSearchPage)

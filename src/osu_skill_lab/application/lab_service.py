@@ -34,7 +34,12 @@ from osu_skill_lab.application.lab_contracts import (
     current_profile,
     digest,
 )
-from osu_skill_lab.application.segment_contracts import SegmentSearch, SegmentSearchPage
+from osu_skill_lab.application.segment_contracts import (
+    SegmentSearch,
+    SegmentSearchPage,
+    SkillPage,
+    SkillSearch,
+)
 from osu_skill_lab.infrastructure import lab_repository as repository
 from osu_skill_lab.infrastructure import segment_repository
 from osu_skill_lab.infrastructure.database import Database
@@ -141,6 +146,10 @@ class LabService:
                 session, None, limit=limit, after_id=after_id, search=search
             )
         return CollectionPage(rows=rows, next_cursor=rows[-1].analysis_id if more else None)
+
+    async def skill_search(self, filters: SkillSearch) -> SkillPage:
+        async with self._session() as session:
+            return await segment_repository.search_skills(session, filters)
 
     async def segment_search(self, filters: SegmentSearch) -> SegmentSearchPage:
         async with self._session() as session:

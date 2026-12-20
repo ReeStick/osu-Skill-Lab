@@ -128,3 +128,59 @@ async def test_recover_failed_and_preserve_versioned_rows(
         assert await session.scalar(select(func.count()).select_from(SegmentCandidate)) == 2 * len(
             original.candidates
         )
+
+
+async def test_skill_ranking_and_history(
+    migrated_engine: AsyncEngine, database_settings: Settings, reference: Path
+) -> None:
+    app = create_app(database_settings.model_copy(update={"segment_reference_dll": reference}))
+    data = input_map()
+    sessions = async_sessionmaker(migrated_engine, expire_on_commit=False)
+    legacy = prepare_analysis(data, True, reference, True)
+    assert isinstance(legacy, PreparedAnalysis) and legacy.segment_snapshot
+    async with sessions() as session, session.begin():
+        await save_analysis(session, legacy)
+    async with app.router.lifespan_context(app):
+        app.state.database.session_factory.configure(bind=migrated_engine)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            url = "/lab/api/skills/search"
+            assert (await client.get(url, params={"skill": "jump"})).json()["covered_maps"] == 0
+            ids = []
+            for title in ("a", "b"):
+                response = await client.post("/analyses", content=data + b"\n//" + title.encode())
+                assert response.status_code == 201
+                ids.append(response.json()["id"])
+            original = await client.post("/analyses", content=data)
+            ids.append(original.json()["id"])
+            params = {"skill": "jump", "limit": "1"}
+            page = (await client.get(url, params=params)).json()
+            assert page["covered_maps"] == 3
+            found = []
+            while True:
+                [hit] = page["rows"]
+                found.append(hit["row"]["analysis_id"])
+                assert hit["coverage"] > 0 and hit["score"] > 0
+                t = (
+                    await client.get(
+                        f"/lab/api/analyses/{found[-1]}/segments",
+                        params={"identity_sha256": hit["identity_sha256"]},
+                    )
+                ).json()
+                assert hit["evidence"] in t["candidates"]
+                if not page["next_cursor"]:
+                    break
+                page = (
+                    await client.get(url, params={**params, "cursor": page["next_cursor"]})
+                ).json()
+            assert found == sorted(ids)
+            assert (await client.get(url, params={"skill": "reading"})).status_code == 422
+            assert (await client.get(url, params={"skill": "stream"})).json()["rows"]
+            old = (
+                await client.get(
+                    f"/lab/api/analyses/{ids[-1]}/segments",
+                    params={"identity_sha256": legacy.segment_snapshot.identity_sha256},
+                )
+            ).json()
+            assert old["configuration"]["pattern_version"].endswith("/2")
