@@ -55,3 +55,13 @@ Browser smoke использует настоящий Chromium, статичес
 `test_collection_paginates_searches_and_preserves_research_endpoint` в
 `integration/test_lab.py` требует настоящую PostgreSQL `_test` БД и проверяет
 cursor/search (включая буквальные `%`/`_`), совместимость профиля и старый API.
+
+`tests/integration/test_segments.py` проверяет CPU upload, history и поиск
+совместных условий на одном участке в реальном PostgreSQL; требуется
+`OSU_REFERENCE_DLL`. `tests/integration/test_batch_worker.py` проверяет
+совместимость старых и новых job profiles с реальным RabbitMQ.
+`tests/integration/test_collections.py` проверяет checksum lookup, missing и
+ambiguous, экспорт и отсутствие label events. `tests/unit/test_collection_file.py`
+при наличии `OSU_CURRENT_REFERENCE_DLL` и `OSU_CURRENT_DOTNET` проверяет
+совместимость ZIP с actual lazer importer в изолированном Realm.
+Browser smoke дополнительно проверяет segment search/seek и сбор/обмен подборкой.

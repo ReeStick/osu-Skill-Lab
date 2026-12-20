@@ -18,7 +18,8 @@ Scope change: владелец разрешил UI/разметку до зав�
 - [x] Целевые CPU/PostgreSQL/JS тесты и сценарий в Chrome, включая мобильную ширину.
 - [ ] Независимые публичные примеры, контрпримеры, grouped test и анализ ошибок.
 - [ ] Подтверждённая полезность признаков, качество поиска, UI latency benchmark.
-- [ ] Сбор и импорт/экспорт подборок по checksum, проверка совместимости клиента.
+- [x] Сбор и импорт/экспорт подборок по MD5, official lazer importer проверен
+  в свежем Realm. [Контракт](../architecture/collection-exchange.md).
 - [ ] Массовые tag providers, расширенные признаки и difficulty components M3.
 
 Контракт: [label-workbench](../architecture/label-workbench.md),

@@ -30,6 +30,7 @@
 - [2026-12-20 — Current official engine, strains, score PP](2026-12-20-current-engine.md).
 - [2026-12-20 — Pattern v2 и независимые фрагменты](2026-12-20-pattern-v2.md).
 - [2026-12-20 — Сегменты в каталоге и timeline](2026-12-20-catalogue-segments.md).
+- [2026-12-20 — Обмен коллекциями и финальная проверка текущего TASKS](2026-12-20-collection-exchange.md).
 
 ## Шаблон
 

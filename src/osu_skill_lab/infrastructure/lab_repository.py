@@ -6,6 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.analysis.features import BasicFeatures
+from osu_skill_lab.application.collection_contracts import CollectionMatch
 from osu_skill_lab.application.lab_contracts import (
     FEATURE_KEYS,
     FeatureProfile,
@@ -149,22 +150,54 @@ async def dataset_rows(
     )
     result = []
     for analysis, source in rows[:limit]:
-        features = BasicFeatures(**{key: getattr(analysis, key) for key in FEATURE_KEYS})
-        result.append(
-            LabRow(
-                analysis_id=analysis.id,
-                input_id=source.id,
-                sha256=source.source_sha256.hex(),
-                beatmap_id=source.claimed_beatmap_id,
-                beatmap_set_id=source.claimed_beatmap_set_id,
-                title=source.title,
-                artist=source.artist,
-                version=source.difficulty_name,
-                features=features,
-                label=labels.get(source.id),
+        result.append(lab_row(analysis, source, labels.get(source.id)))
+    return result, len(rows) > limit
+
+
+def lab_row(
+    analysis: AnalysisResult, source: BeatmapInput, label: LabelView | None = None
+) -> LabRow:
+    features = BasicFeatures(**{key: getattr(analysis, key) for key in FEATURE_KEYS})
+    return LabRow(
+        analysis_id=analysis.id,
+        input_id=source.id,
+        sha256=source.source_sha256.hex(),
+        md5=source.source_md5.hex(),
+        beatmap_id=source.claimed_beatmap_id,
+        beatmap_set_id=source.claimed_beatmap_set_id,
+        title=source.title,
+        artist=source.artist,
+        version=source.difficulty_name,
+        features=features,
+        label=label,
+    )
+
+
+async def resolve_collections(session: AsyncSession, hashes: list[str]) -> list[CollectionMatch]:
+    profile = current_profile()
+    rows = (
+        await session.execute(
+            select(AnalysisResult, BeatmapInput)
+            .join(BeatmapInput)
+            .where(
+                AnalysisResult.algorithm_version == profile.algorithm_version,
+                AnalysisResult.parser_version == profile.parser_version,
+                AnalysisResult.configuration_sha256 == bytes.fromhex(profile.configuration_sha256),
+                BeatmapInput.source_md5.in_([bytes.fromhex(value) for value in hashes]),
             )
         )
-    return result, len(rows) > limit
+    ).all()
+    matches: dict[str, list[LabRow]] = {}
+    for analysis, source in rows:
+        matches.setdefault(source.source_md5.hex(), []).append(lab_row(analysis, source))
+    result = []
+    for checksum in hashes:
+        maps = matches.get(checksum, [])
+        if len(maps) == 1:
+            result.append(CollectionMatch(md5=checksum, status="matched", row=maps[0]))
+        else:
+            result.append(CollectionMatch(md5=checksum, status="ambiguous" if maps else "missing"))
+    return result
 
 
 def feature_values(row: LabRow) -> dict[str, float | None]:

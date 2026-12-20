@@ -67,7 +67,10 @@ Offline gameplay/segment/visual v2 поддерживают fixed mods/rate, sli
 выявлены пропуски по независимым таймкодам. Голоса за gameplay-теги являются
 слабыми положительными указаниями по difficulty. Отсутствие голоса — unknown;
 для качества локальных тегов нужны независимые диапазоны и контрпримеры.
-Следующий продуктовый срез по TASKS — сегменты, поиск, таймлайн; см.
+Runtime `catalogue-segments/1` сохраняет scalar windows и отдельные candidate
+spans (0009). Поиск и timeline в `/lab` действуют для NM; старые jobs
+сохраняют profile identity. Native `OSU_LAB_SEGMENT_REFERENCE_DLL` опционален,
+Docker содержит reference .NET 8. См. `docs/architecture/catalogue-segments.md`,
 `docs/experiments/2026-12-20-pattern-v2.md` и `docs/architecture/skill-analysis.md`.
 
 Владелец согласовал ранний M4 workbench `/lab`: append-only human labels,
@@ -135,7 +138,7 @@ positions/radius. Строгий spaced-stream фильтр пропускает
 `docs/experiments/2026-12-19-circle-windows.md`.
 Уточнение владельца от 2026-12-20: сначала базовые локальные измерения,
 затем исследование критериев разделения джампов/стримов и актуальной PP.
-`inspect-gameplay` использует `gameplay-transitions/1` с отношениями
+`inspect-gameplay` использует `gameplay-transitions/2` с отношениями
 последовательных интервалов, знаковыми углами и effective slider traversal.
 Geometric tail gap и official minimum jump time имеют разные контракты.
 См. `docs/architecture/gameplay-measurements.md`.
@@ -145,8 +148,12 @@ Geometric tail gap и official minimum jump time имеют разные кон�
 наблюдения учитывают будущие видимые головы. Occupied time — объединение
 интервалов объектов, длительное отсутствие начала объекта не означает
 паузу. См. `docs/architecture/local-segments.md`.
-Коллекции предназначены для обмена подборками; проверить формат и checksum
-для целевого клиента перед реализацией. См. docs/architecture/skill-analysis.md.
+Коллекции предназначены для обмена подборками. `/lab` собирает MD5 в RAM
+вкладки, API чтения/lookup/export работает без сохранения коллекций и labels.
+Legacy collection.db и ZIP для штатного desktop lazer importer проверены
+реальным official importer в изолированном Realm. Missing/ambiguous MD5
+сохраняются в подборке; не подменять их IDs. См. collection-exchange.md.
+Текущий список TASKS закрыт. Открытые критерии M3/M4 остаются в milestone docs.
 
 ## Команды из корня
 

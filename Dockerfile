@@ -5,6 +5,12 @@ COPY tests/reference/OsuReference.csproj tests/reference/packages.lock.json ./
 RUN dotnet restore --locked-mode
 COPY tests/reference/Program.cs ./
 RUN dotnet publish --no-restore -c Release -o /output
+# Portable NuGet publish contains native binaries for all OSes. Keep the
+# native assets reachable by the Debian Linux target's RID fallback.
+ARG TARGETARCH
+RUN case "$TARGETARCH" in amd64) rid=x64 ;; arm64) rid=arm64 ;; *) exit 1 ;; esac \
+    && find /output/runtimes -mindepth 1 -maxdepth 1 -type d \
+       ! -name "linux-$rid" ! -name linux ! -name unix -exec rm -rf {} +
 
 FROM python:3.12-slim-bookworm AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.13.5 /uv /usr/local/bin/uv

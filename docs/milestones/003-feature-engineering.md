@@ -28,7 +28,8 @@ Scope refined 2026-12-19: ADR-0012, общий каталог и объясни�
   [Отчёт](../experiments/2026-12-20-pattern-v2.md).
 - [ ] Проверить spaced-stream candidates на независимых публичных фрагментах;
   effective geometry, контрпримеры и сравнение с BPM/SR baseline.
-- [ ] Каталог с evidence по участкам и переходом в checksum-verified preview.
+- [x] Первый каталог с evidence по участкам и переходом в checksum-verified
+  preview. [Профиль, storage и search](../architecture/catalogue-segments.md).
 - [x] Выбрать и проверить ревизии для первого NoMod difficulty adapter; reading отсутствует в standard этого порта.
 - [x] Реализовать provider provenance/identity и typed difficulty migration.
 - [x] Проверить актуальный reading-capable engine и score-dependent performance

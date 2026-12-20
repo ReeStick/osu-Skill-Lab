@@ -40,6 +40,12 @@ spaced streams, и возвращает таймкоды и измерения. 
 Для native запуска настрой `OSU_LAB_SEGMENT_REFERENCE_DLL`.
 [Контракт каталога](docs/architecture/catalogue-segments.md).
 
+В блоке «Подборка для osu!» можно собрать карты из текущих результатов,
+импортировать `collection.db` с проверкой MD5 по каталогу и скачать новый
+`collection.db` либо ZIP для штатного desktop lazer importer. Подборка
+хранится до закрытия вкладки; отсутствующие MD5 сохраняются для экспорта.
+[Формат и порядок импорта](docs/architecture/collection-exchange.md).
+
 Новые upload и batch import сохраняют `difficulty_snapshots`: SR, aim,
 speed, flashlight, slider_factor, max_combo по закреплённому rosu-pp 4.0.1
 (upstream osu! от 2025-10-13). Версия и статус доступны через API.

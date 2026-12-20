@@ -2,6 +2,7 @@ import { api, request } from "./api-client.js";
 import { createMapPlayer } from "./map-player.js";
 import { decisionBody, undoBody, labelName } from "./label-state.js";
 import { createSegmentView, evidenceLabel } from "./segment-view.js";
+import { createCollectionBasket } from "./collection-basket.js";
 
 const $ = (id) => document.getElementById(id);
 const player = createMapPlayer();
@@ -24,6 +25,12 @@ const state = {
   labelGeneration: 0,
 };
 const sources = new Map(); // Only browser File references; no IndexedDB or server raw storage.
+const basket = createCollectionBasket({
+  getSelected: () => state.selected,
+  getRows: () => state.rows,
+  select,
+  toast,
+});
 let toastTimer, searchTimer;
 function node(tag, text, className) {
   const n = document.createElement(tag);
@@ -97,7 +104,10 @@ function renderRows() {
         node("strong", row.title || "Без названия"),
         node("small", `${row.artist} · ${row.version}`),
       );
-      if (row.segmentEvidence) b.append(node("small", evidenceLabel(row.segmentEvidence), "segment-hit"));
+      if (row.segmentEvidence)
+        b.append(
+          node("small", evidenceLabel(row.segmentEvidence), "segment-hit"),
+        );
       b.onclick = () => {
         if (!busy()) select(row);
       };
@@ -107,6 +117,7 @@ function renderRows() {
   $("empty").hidden = !!state.rows.length || state.loading;
   $("more").hidden = state.cursor === null;
   buttons();
+  basket.render();
 }
 function renderDecision() {
   const focus = currentTag();
@@ -206,7 +217,10 @@ function select(row) {
   readLabels();
   segmentView.load(row);
   const file = row && sources.get(row.sha256);
-  if (file) player.attach(file, row.sha256).then((attached) => { if (attached && state.selected === row) segmentView.onAttached(); });
+  if (file)
+    player.attach(file, row.sha256).then((attached) => {
+      if (attached && state.selected === row) segmentView.onAttached();
+    });
 }
 async function collection(append = false) {
   if (state.saving) return;
@@ -227,7 +241,11 @@ async function collection(append = false) {
       for (const [key, value] of state.segmentFilters) params.set(key, value);
       const result = await api("/segments/search?" + params);
       page = {
-        rows: result.rows.map((hit) => ({...hit.row, segmentEvidence: hit.evidence, segmentIdentity: hit.identity_sha256})),
+        rows: result.rows.map((hit) => ({
+          ...hit.row,
+          segmentEvidence: hit.evidence,
+          segmentIdentity: hit.identity_sha256,
+        })),
         next_cursor: result.next_cursor,
         coverage: ` · рассчитано ${result.covered_maps}/${result.catalogue_maps}`,
       };
@@ -382,11 +400,20 @@ $("search").oninput = () => {
 };
 $("segment-search-form").onsubmit = (event) => {
   event.preventDefault();
-  state.segmentFilters = [...new FormData(event.currentTarget)].filter(([, value]) => value !== "");
+  state.segmentFilters = [...new FormData(event.currentTarget)].filter(
+    ([, value]) => value !== "",
+  );
   collection();
 };
+function updateWindowFilters() {
+  const candidate = !!$("segment-search-kind").value;
+  for (const name of ["min_visible_heads", "min_movement_mass"])
+    $("segment-search-form").elements[name].disabled = candidate;
+}
+$("segment-search-kind").onchange = updateWindowFilters;
 $("segment-reset").onclick = () => {
   $("segment-search-form").reset();
+  updateWindowFilters();
   state.segmentFilters = null;
   collection();
 };
@@ -458,6 +485,7 @@ $("upload-files").onchange = async (event) => {
           analysis_id: result.id,
           input_id: b.input_id,
           sha256: b.sha256,
+          md5: b.md5,
           beatmap_id: b.claimed_beatmap_id,
           beatmap_set_id: b.claimed_beatmap_set_id,
           title: b.title,
@@ -474,6 +502,7 @@ $("upload-files").onchange = async (event) => {
     state.q = "";
     state.segmentFilters = null;
     $("segment-search-form").reset();
+    updateWindowFilters();
     $("search").value = "";
     await collection();
     if (last) select(last);

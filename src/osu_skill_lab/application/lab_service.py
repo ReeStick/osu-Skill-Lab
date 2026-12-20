@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot
 from osu_skill_lab.analysis.label_baseline import TrainingExample, TrainingResult, train_baseline
+from osu_skill_lab.application.collection_contracts import CollectionMatch
 from osu_skill_lab.application.lab_contracts import (
     FEATURE_KEYS,
     FEATURE_TITLES,
@@ -144,6 +145,10 @@ class LabService:
     async def segment_search(self, filters: SegmentSearch) -> SegmentSearchPage:
         async with self._session() as session:
             return await segment_repository.search_catalogue(session, filters)
+
+    async def resolve_collection(self, hashes: list[str]) -> list[CollectionMatch]:
+        async with self._session() as session:
+            return await repository.resolve_collections(session, hashes)
 
     async def timeline(
         self, analysis_id: int, identity_sha256: str | None = None

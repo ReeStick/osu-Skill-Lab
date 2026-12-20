@@ -4,7 +4,7 @@
 допускает локальные исследования до подключения внешнего
 engine. Для внешнего расчёта требования provenance/identity ниже обязательны.
 
-Status: Difficulty NoMod implemented; score-dependent performance planned
+Status: Difficulty NoMod runtime, explicit score performance, versioned catalogue segments
 
 Текущий runtime provider и identity описаны в [difficulty-runtime](difficulty-runtime.md).
 Date: 2026-10-25
@@ -27,8 +27,8 @@ Date: 2026-10-25
 | --- | --- | --- |
 | `basic_raw` | Наблюдаемые параметры и простые измерения исходной карты | Существующая `analysis_results` |
 | `osu_difficulty` | Карта, ruleset, mods/settings, clock rate и режим совместимости вычислителя | `difficulty_snapshots`, 0007_difficulty |
-| `osu_performance` | Difficulty snapshot и конкретный score или полностью заданный сценарий игры | Будущая отдельная таблица со ссылкой на difficulty snapshot |
-| `skill_lab` | Собственные определения признаков и затем интерпретации skill profile | Добавляется при наличии формул и проверки гипотез |
+| `osu_performance` | Difficulty snapshot и конкретный score или полностью заданный сценарий игры | `performance_snapshots` (0008), explicit CLI |
+| `skill_lab` | Собственные определения признаков и затем интерпретации skill profile | `segment_snapshots`, `segment_windows`, `segment_candidates` (0009); отдельный контракт для tag definitions |
 
 Difficulty aim/speed и performance aim/speed — разные величины и разные поля.
 Общие имена нельзя объединять только потому, что они похожи. Значение pp всегда

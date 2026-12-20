@@ -106,12 +106,19 @@
           </div>
           <p id="segment-status" class="hint" role="status">Выбери карту</p>
           <div id="segment-content" hidden>
-            <canvas id="segment-chart" aria-label="Плотность целей и выбранный участок"></canvas>
+            <canvas
+              id="segment-chart"
+              aria-label="Плотность целей и выбранный участок"
+            ></canvas>
             <p id="segment-detail" class="hint" aria-live="polite"></p>
             <div class="section-heading">
-              <button id="segment-prev" aria-label="Предыдущие участки">←</button>
+              <button id="segment-prev" aria-label="Предыдущие участки">
+                ←
+              </button>
               <span id="segment-page"></span>
-              <button id="segment-next" aria-label="Следующие участки">→</button>
+              <button id="segment-next" aria-label="Следующие участки">
+                →
+              </button>
             </div>
             <div id="segment-list" class="segment-list"></div>
           </div>
@@ -165,8 +172,8 @@
             >Открыть страницу osu! ↗</a
           >
           <p class="hint">
-            Ссылка построена по ID из файла. Версии difficulty доступны
-            через API анализа, score-dependent PP — через отдельный CLI.
+            Ссылка построена по ID из файла. Версии difficulty доступны через
+            API анализа, score-dependent PP — через отдельный CLI.
           </p>
           <dl id="map-features"></dl>
         </details>
@@ -187,7 +194,8 @@
         <details id="segment-search" class="details">
           <summary>Поиск по участкам</summary>
           <form id="segment-search-form" class="segment-filters">
-            <label>Тип участка
+            <label
+              >Тип участка
               <select name="candidate" id="segment-search-kind">
                 <option value="">Измеряемые окна</option>
                 <option value="jump">Jump (кандидат)</option>
@@ -200,18 +208,100 @@
                 <option value="slider_jump">Slider jump (кандидат)</option>
               </select>
             </label>
-            <label>Минимум целей <input name="min_notes" type="number" min="1" step="1" /></label>
-            <label title="Для окон — начала целей в секунду, для кандидатов — переходы в секунду">Минимум целей/с или переходов/с <input name="min_rate" type="number" min="0" step="any" /></label>
-            <label>Макс. медиана интервала, мс <input name="max_interval_ms" type="number" min="0.01" step="any" /></label>
-            <label>Мин. медиана head spacing, r <input name="min_head_spacing_radii" type="number" min="0" step="any" /></label>
-            <label>Мин. медиана tail spacing, r <input name="min_tail_spacing_radii" type="number" min="0" step="any" /></label>
-            <label>Мин. длительность, мс <input name="min_duration_ms" type="number" min="0" step="any" /></label>
+            <label
+              >Минимум целей
+              <input name="min_notes" type="number" min="1" step="1"
+            /></label>
+            <label
+              title="Для окон — начала целей в секунду, для кандидатов — переходы в секунду"
+              >Минимум целей/с или переходов/с
+              <input name="min_rate" type="number" min="0" step="any"
+            /></label>
+            <label
+              >Макс. медиана интервала, мс
+              <input name="max_interval_ms" type="number" min="0.01" step="any"
+            /></label>
+            <label
+              >Мин. медиана head spacing, r
+              <input
+                name="min_head_spacing_radii"
+                type="number"
+                min="0"
+                step="any"
+            /></label>
+            <label
+              >Мин. медиана tail spacing, r
+              <input
+                name="min_tail_spacing_radii"
+                type="number"
+                min="0"
+                step="any"
+            /></label>
+            <label
+              >Мин. длительность, мс
+              <input name="min_duration_ms" type="number" min="0" step="any"
+            /></label>
+            <label
+              >Мин. видимых голов (медиана)
+              <input name="min_visible_heads" type="number" min="0" step="any"
+            /></label>
+            <label
+              >Мин. пик нагрузки движения, r
+              <input name="min_movement_mass" type="number" min="0" step="any"
+            /></label>
             <div class="section-heading">
               <button class="primary" type="submit">Найти участки</button>
               <button id="segment-reset" type="button">Сбросить</button>
             </div>
           </form>
-          <p class="hint">Условия относятся к одному участку. Кандидаты v2 экспериментальные.</p>
+          <p class="hint">
+            Условия относятся к одному участку. Кандидаты v2 экспериментальные.
+          </p>
+        </details>
+        <details id="collection-basket" class="details">
+          <summary>Подборка для osu! <span id="basket-count">0</span></summary>
+          <div class="basket-controls">
+            <label for="basket-name">Название подборки</label>
+            <input id="basket-name" maxlength="256" value="Skill Lab" />
+            <button type="button" id="basket-add-map">+ Выбранная карта</button>
+            <button type="button" id="basket-add-results">
+              + Загруженные результаты
+            </button>
+            <button type="button" id="basket-import">
+              Импорт collection.db
+            </button>
+            <input type="file" id="basket-file" accept=".db" hidden />
+            <div id="basket-import-options" hidden>
+              <select
+                id="basket-import-select"
+                aria-label="Коллекция из файла"
+              ></select>
+              <button id="basket-import-apply">Добавить выбранную</button>
+            </div>
+            <p id="basket-status" class="hint" role="status">
+              Выбери карты для экспорта.
+            </p>
+            <div id="basket-items" class="basket-items"></div>
+            <div id="basket-pager" class="section-heading" hidden>
+              <button id="basket-prev" aria-label="Предыдущие карты подборки">
+                ←
+              </button>
+              <span id="basket-page"></span>
+              <button id="basket-next" aria-label="Следующие карты подборки">
+                →
+              </button>
+            </div>
+            <button class="primary" id="basket-lazer" disabled>
+              Скачать пакет для lazer
+            </button>
+            <button id="basket-stable" disabled>Скачать collection.db</button>
+            <button id="basket-clear" disabled>Очистить подборку</button>
+            <p class="hint">
+              В lazer распакуй пакет и укажи папку в мастере импорта, выбрав
+              Collections. Для stable открой collection.db в менеджере коллекций
+              для объединения с существующими подборками.
+            </p>
+          </div>
         </details>
         <p id="collection-status" class="hint" role="status">Загружаем…</p>
         <div id="map-list"></div>

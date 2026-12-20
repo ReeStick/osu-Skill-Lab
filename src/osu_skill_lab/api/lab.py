@@ -1,14 +1,20 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, cast
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi import Path as PathParameter
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot
+from osu_skill_lab.application.collection_contracts import (
+    CollectionExport,
+    CollectionHashes,
+    CollectionMatch,
+)
 from osu_skill_lab.application.lab_contracts import (
     CollectionPage,
     DatasetView,
@@ -30,6 +36,14 @@ from osu_skill_lab.application.lab_service import (
     LabUnavailable,
 )
 from osu_skill_lab.application.segment_contracts import SegmentSearch, SegmentSearchPage
+from osu_skill_lab.infrastructure.collection_file import (
+    MAX_FILE_BYTES,
+    CollectionEntry,
+    CollectionFile,
+    lazer_import_package,
+    read_collection_db,
+    write_collection_db,
+)
 
 router = APIRouter(prefix="/lab", tags=["label-workbench"])
 ASSETS = Path(__file__).resolve().parents[1] / "web"
@@ -96,6 +110,44 @@ async def timeline(
 ) -> SegmentSnapshot | None:
     async with _errors():
         return await service.timeline(analysis_id, identity_sha256)
+
+
+@router.post("/api/collections/read", response_model=CollectionFile)
+async def read_collection(request: Request) -> CollectionFile:
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > MAX_FILE_BYTES:
+            raise HTTPException(413, detail="Collection file exceeds 2 MiB")
+        data.extend(chunk)
+    async with _errors():
+        return await asyncio.to_thread(read_collection_db, bytes(data))
+
+
+@router.post("/api/collections/resolve", response_model=list[CollectionMatch])
+async def resolve_collection(body: CollectionHashes, service: Service) -> list[CollectionMatch]:
+    async with _errors():
+        return await service.resolve_collection(body.hashes)
+
+
+@router.post("/api/collections/export")
+async def export_collection(
+    body: CollectionExport, target: Literal["stable", "lazer"] = "lazer"
+) -> Response:
+    entry = CollectionEntry(body.name, tuple(body.hashes))
+    async with _errors():
+        if target == "stable":
+            data = await asyncio.to_thread(write_collection_db, entry)
+            return Response(
+                data,
+                media_type="application/octet-stream",
+                headers={"Content-Disposition": 'attachment; filename="collection.db"'},
+            )
+        data = await asyncio.to_thread(lazer_import_package, entry)
+        return Response(
+            data,
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="skill-lab-collection.zip"'},
+        )
 
 
 @router.get("/api/tags", response_model=list[TagView])

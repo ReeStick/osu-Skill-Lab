@@ -182,7 +182,12 @@ async def test_worker_wires_one_capacity_to_pool_importer_and_consumer(
     monkeypatch.setattr(entrypoint, "ImportWorker", worker_factory)
     await entrypoint.run("worker", concurrency=override)
     pool_factory.assert_called_once_with(max_workers=expected)
-    service_factory.assert_called_once_with(database, executor, max_in_flight=expected)
+    service_factory.assert_called_once_with(
+        database,
+        executor,
+        max_in_flight=expected,
+        segment_reference_dll=settings.segment_reference_dll,
+    )
     assert importer_factory.call_args.kwargs["max_concurrent"] == expected
     assert importer_factory.call_args.kwargs["max_in_flight"] == expected
     worker.serve.assert_awaited_once_with(

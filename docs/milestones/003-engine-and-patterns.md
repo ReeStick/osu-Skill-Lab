@@ -33,7 +33,10 @@ scalar persistence. [Исследование v2](../experiments/2026-12-20-patt
 завершило следующий исследовательский срез 4.5 на новых группах с
 отрицательным результатом по трём независимым таймкодам. Материала для
 итоговых precision/recall и публикации определения тега пока недостаточно.
-Следующий незакрытый пункт TASKS — хранение сегментов и поиск по ним.
+Первый [профиль каталога](../architecture/catalogue-segments.md) сохраняет
+измерения/evidence и поддерживает совместный поиск и timeline. Обмен
+подборками [проверен](../architecture/collection-exchange.md) через official
+client importer. Текущий список TASKS закрыт, критерии M3/M4 остаются открыты.
 
 1. Перед первым изменением сверить `git status --short`, `git log -3 --oneline`,
    [TASKS](../../TASKS.md), [ADR-0004](../adr/0004-versioned-metric-families.md),

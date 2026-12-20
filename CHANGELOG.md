@@ -6,6 +6,9 @@
 
 ### Added
 
+- Подборки в `/lab`: сбор MD5 из каталога, импорт collection.db, отображение
+  совпадений и отсутствующих карт, экспорт legacy collection.db и ZIP для
+  desktop lazer importer.
 - Миграция 0009, сохранение локальных окон и исследовательских candidate
   spans, versioned search и интерактивный таймлайн в `/lab` с checksum-verified seek.
   Docker image включает pinned .NET 8 reference для CPU workers.

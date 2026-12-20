@@ -12,8 +12,8 @@
 | 1 — Beatmap Analysis MVP | Локальная `.osu` → проверка входа → измеряемые признаки → сохранённый результат через REST | Завершён 2026-10-25; вход временный, metadata и результаты постоянные |
 | 1a — osu! API integration | Metadata/identity загруженной карты, checksum verification, OAuth, cache/rate limits | Завершён 2026-10-25; живая сверка и повторное чтение проверены |
 | 2 — Batch Import & Background Processing | Пакет ID → mirror metadata/raw files → RabbitMQ/worker → результаты по каждому элементу; retry и временные исходники | Завершён 2026-10-26: durable jobs, retry/cancel, shared mirror budget; живой batch проверен |
-| 3 — Feature Engineering | Versioned difficulty components, локальные признаки, паттерны, объяснимый поиск по сегментам | В работе. NoMod runtime upstream 2025; offline gameplay/segment/visual v2 с mods/rate, current official Reading/strains/PP и явная persistence; pattern v2 проверен на новых группах, выявлены пропуски. Следующий срез — сегменты в каталоге |
-| 4 — Skill Classification | Общие определения глубоких скиллсетов, независимые примеры, оценка ошибок, поиск и профиль с evidence, обмен коллекциями | Ранний research workbench сохранён; классификация и качество ещё не подтверждены |
+| 3 — Feature Engineering | Versioned difficulty components, локальные признаки, паттерны, объяснимый поиск по сегментам | В работе. NoMod runtime upstream 2025, typed segment snapshots, поиск и timeline. Offline gameplay/visual v2, current official Reading/strains/PP с явной persistence. Pattern v2 выявил пропуски, качество тегов открыто |
+| 4 — Skill Classification | Общие определения глубоких скиллсетов, независимые примеры, оценка ошибок, поиск и профиль с evidence, обмен коллекциями | Ранний research workbench и сбор/обмен подборками работают; классификация и качество ещё не подтверждены |
 | 5 — Tournament Pool Classification | Контекст турнира, multi-label слоты, история разметки, поиск | Не начат |
 | 6 — Public Release | Интерфейс, эксплуатация, мониторинг, развёртывание, публичная документация | Не начат |
 
@@ -34,9 +34,9 @@
 | M3.1 — Difficulty reference | Проверенная engine/binding/upstream revision, coverage компонентов и локальных strains, provenance и сравнение с official code |
 | M3.2 — Gameplay measurements | Effective timing/SV, geometry, sliders, stacking, CS/mods; ритм, серии нажатий и интервалы отдыха |
 | M3.3 — Pattern research | Spaced streams и близкие контрпримеры, затем aim/flow, slider transitions, rhythm и reading; анализ распределений и нагрузки по времени |
-| M3.4 — Catalogue integration | Versioned scalar/segment results через существующие CPU workers, поиск совместных условий на участке, таймлайн и переход к checksum-verified preview |
+| M3.4 — Catalogue integration | Реализован первый versioned scalar/segment profile через CPU workers, поиск совместных условий на участке, таймлайн и checksum-verified preview |
 | M4.0 — Skill definitions | Независимые публичные примеры и контрпримеры, проверка поиска против BPM/SR baseline и на отдельных mapset groups; объяснимые теги и профиль |
-| M4.1 — Collections | Выбор difficulty, сохранённый поиск, импорт/экспорт подборок с проверкой checksum и совместимости целевого клиента |
+| M4.1 — Collections | Выбор difficulty и обмен подборками через MD5/collection.db реализованы; сохранённые запросы остаются следующей возможностью |
 | M4.2 — ML при необходимости | Модель только для конкретной задачи, где проверенные признаки и правила недостаточны; независимая оценка качества |
 
 Первый прикладной результат M3–M4 — поиск быстрых длинных серий и spaced

@@ -106,17 +106,68 @@ textarea::placeholder {
   gap: 4px;
   font-size: 13px;
 }
-.segment-filters input, .segment-filters select { width: 100%; }
-#segment-panel { margin: 18px 0; }
-#segment-chart {
-  width: 100%; height: 68px; display: block;
-  background: var(--field); color: var(--accent); border-color: var(--slider);
-  border-radius: 6px; cursor: pointer;
+.segment-filters input,
+.segment-filters select {
+  width: 100%;
 }
-.segment-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 4px; }
-.segment-row { text-align: left; border: 1px solid var(--line); font-size: 12px; min-height: 36px; }
-.segment-row[aria-pressed="true"] { background: var(--active); border-color: var(--accent); }
-.segment-hit { color: var(--accent); }
+#segment-panel {
+  margin: 18px 0;
+}
+#segment-chart {
+  width: 100%;
+  height: 68px;
+  display: block;
+  background: var(--field);
+  color: var(--accent);
+  border-color: var(--slider);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.segment-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 4px;
+}
+.segment-row {
+  text-align: left;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  min-height: 36px;
+}
+.segment-row[aria-pressed="true"] {
+  background: var(--active);
+  border-color: var(--accent);
+}
+.segment-hit {
+  color: var(--accent);
+}
+.basket-controls {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.basket-controls > button {
+  border: 1px solid var(--line);
+}
+.basket-controls select {
+  width: 100%;
+}
+.basket-items {
+  display: grid;
+  gap: 3px;
+}
+.basket-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.basket-item > :first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: 13px;
+}
 h1,
 h2,
 h3,
@@ -548,6 +599,8 @@ dialog textarea {
     height: calc(100dvh - 40px);
     max-height: 980px;
     min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   #map-list {
     min-height: 0;
@@ -557,6 +610,10 @@ dialog textarea {
   }
   .collection > :not(#map-list) {
     flex-shrink: 0;
+  }
+  .collection:has(#segment-search[open], #collection-basket[open]) #map-list {
+    flex: 0 0 auto;
+    max-height: 420px;
   }
 }
 @media (max-width: 760px) {

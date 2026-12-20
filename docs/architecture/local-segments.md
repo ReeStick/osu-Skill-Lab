@@ -161,5 +161,6 @@ uv run --locked osu-skill-lab inspect-visual example.osu --reference-dll $dll --
 Отчёты содержат checksum входа, parser, алгоритмы, параметры, reference
 schema, upstream/package, NoMod и rate. Visual feature family подключается
 явно для сегментов. Измерения выполняются offline в RAM, API/БД и
-система тегов остаются последующими интеграционными срезами.
+система тегов имеют отдельные контракты. Runtime поднабор измерений и
+исследовательских spans уже доступен в [каталоге](catalogue-segments.md).
 [Результаты проверки](../experiments/2026-12-20-local-segments.md).

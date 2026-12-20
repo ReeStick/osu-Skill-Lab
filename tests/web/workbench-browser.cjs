@@ -10,6 +10,8 @@ const fixture = fs.readFileSync(
   path.resolve(__dirname, "../fixtures/analytic-v14.osu"),
 );
 const sha = createHash("sha256").update(fixture).digest("hex");
+const md5 = createHash("md5").update(fixture).digest("hex");
+const missingMd5 = "f".repeat(32);
 const tags = [
   {
     id: "11111111-1111-4111-8111-111111111111",
@@ -31,6 +33,12 @@ const rows = Array.from({ length: 61 }, (_, i) => ({
       : createHash("sha256")
           .update("map-" + i)
           .digest("hex"),
+  md5:
+    i === 0
+      ? md5
+      : createHash("md5")
+          .update("map-" + i)
+          .digest("hex"),
   beatmap_id: null,
   beatmap_set_id: i + 1,
   title: i === 60 ? "Beyond page one" : `Map ${i + 1}`,
@@ -46,8 +54,22 @@ const rows = Array.from({ length: 61 }, (_, i) => ({
 }));
 const labels = new Map(),
   writes = [];
-const segmentWindow = {start_ms: 500, end_ms: 2500, note_count: 2, target_onsets_per_second: 1, median_tail_spacing_radii: 2};
-const segmentCandidate = {start_ms: 2200, end_ms: 2800, note_count: 5, candidate: "jump", transitions_per_second: 6, median_tail_spacing_radii: 5};
+const collectionExports = [];
+const segmentWindow = {
+  start_ms: 500,
+  end_ms: 2500,
+  note_count: 2,
+  target_onsets_per_second: 1,
+  median_tail_spacing_radii: 2,
+};
+const segmentCandidate = {
+  start_ms: 2200,
+  end_ms: 2800,
+  note_count: 5,
+  candidate: "jump",
+  transitions_per_second: 6,
+  median_tail_spacing_radii: 5,
+};
 const segmentIdentity = "a".repeat(64);
 let eventId = 0,
   failWrite = false,
@@ -82,10 +104,56 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/lab/api/segments/search") {
     assert.equal(url.searchParams.get("candidate"), "jump");
     assert.equal(url.searchParams.get("min_notes"), "5");
-    return json({rows: [{row: rows[0], evidence: segmentCandidate, identity_sha256: segmentIdentity}], next_cursor: null, covered_maps: 1, catalogue_maps: rows.length});
+    return json({
+      rows: [
+        {
+          row: rows[0],
+          evidence: segmentCandidate,
+          identity_sha256: segmentIdentity,
+        },
+      ],
+      next_cursor: null,
+      covered_maps: 1,
+      catalogue_maps: rows.length,
+    });
   }
-  const timeline = url.pathname.match(/^\/lab\/api\/analyses\/(\d+)\/segments$/);
-  if (timeline) return json(Number(timeline[1]) === 1 ? {status: "complete", identity_sha256: segmentIdentity, windows: [segmentWindow], candidates: [segmentCandidate]} : null);
+  if (url.pathname === "/lab/api/collections/read") {
+    await readBody(req);
+    return json({
+      version: 20150203,
+      collections: [{ name: "Imported set", hashes: [md5, missingMd5] }],
+    });
+  }
+  if (url.pathname === "/lab/api/collections/resolve") {
+    const body = JSON.parse(await readBody(req));
+    assert.deepEqual(body.hashes, [md5, missingMd5]);
+    return json([
+      { md5, status: "matched", row: rows[0] },
+      { md5: missingMd5, status: "missing", row: null },
+    ]);
+  }
+  if (url.pathname === "/lab/api/collections/export") {
+    collectionExports.push({
+      target: url.searchParams.get("target"),
+      ...JSON.parse(await readBody(req)),
+    });
+    res.writeHead(200, { "Content-Type": "application/octet-stream" });
+    return res.end(Buffer.from("synthetic export"));
+  }
+  const timeline = url.pathname.match(
+    /^\/lab\/api\/analyses\/(\d+)\/segments$/,
+  );
+  if (timeline)
+    return json(
+      Number(timeline[1]) === 1
+        ? {
+            status: "complete",
+            identity_sha256: segmentIdentity,
+            windows: [segmentWindow],
+            candidates: [segmentCandidate],
+          }
+        : null,
+    );
   if (url.pathname === "/lab/api/tags") {
     if (req.method === "POST") {
       const body = JSON.parse(await readBody(req));
@@ -130,6 +198,7 @@ const server = http.createServer(async (req, res) => {
         beatmap: {
           input_id: 1,
           sha256: createHash("sha256").update(bytes).digest("hex"),
+          md5: createHash("md5").update(bytes).digest("hex"),
           title: "Imported map",
           artist: "Fixture",
           difficulty_name: "Insane",
@@ -266,14 +335,58 @@ const server = http.createServer(async (req, res) => {
     });
     assert.equal(await page.locator("#seek").inputValue(), "1000");
     await page.locator("#segment-search summary").click();
+    await page.locator("#collection-basket summary").click();
+    await page.click("#basket-add-map");
+    assert.equal(await page.locator("#basket-count").innerText(), "1");
+    await page
+      .locator("#basket-file")
+      .setInputFiles({
+        name: "collection.db",
+        mimeType: "application/octet-stream",
+        buffer: Buffer.from("synthetic"),
+      });
+    await page.waitForFunction(
+      () => !document.querySelector("#basket-import-options").hidden,
+    );
+    await page.click("#basket-import-apply");
+    await page.waitForFunction(
+      () => document.querySelector("#basket-count").textContent === "2",
+    );
+    assert(
+      (await page.locator("#basket-status").innerText()).includes(
+        "1 отсутствуют",
+      ),
+    );
+    await page.fill("#basket-name", "Training");
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.click("#basket-lazer"),
+    ]);
+    assert.equal(download.suggestedFilename(), "skill-lab-collection.zip");
+    assert.deepEqual(collectionExports.at(-1), {
+      target: "lazer",
+      name: "Training",
+      hashes: [md5, missingMd5],
+    });
+    await page.locator("#collection-basket summary").click();
     await page.selectOption("#segment-search-kind", "jump");
     await page.fill('input[name="min_notes"]', "5");
     await page.locator('#segment-search-form button[type="submit"]').click();
-    await page.waitForFunction(() => document.querySelectorAll(".map-row").length === 1 && document.querySelector("#segment-detail").textContent.includes("Jump"));
-    await page.waitForFunction(() => document.querySelector("#seek").value === "2200");
-    assert((await page.locator("#collection-status").innerText()).includes("1/61"));
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll(".map-row").length === 1 &&
+        document.querySelector("#segment-detail").textContent.includes("Jump"),
+    );
+    await page.waitForFunction(
+      () => document.querySelector("#seek").value === "2200",
+    );
+    assert(
+      (await page.locator("#collection-status").innerText()).includes("1/61"),
+    );
     await page.click("#segment-reset");
-    await page.waitForFunction(() => document.querySelectorAll(".map-row").length === 50);
+    await page.waitForFunction(
+      () => document.querySelectorAll(".map-row").length === 50,
+    );
     await page.locator("#segment-search summary").click();
     await page.locator("#toast").evaluate((el) => (el.hidden = true));
     const art = process.env.OSU_LAB_SCREENSHOT_DIR;
@@ -364,7 +477,7 @@ const server = http.createServer(async (req, res) => {
     assert(await page.locator("#play").isDisabled());
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: catalog, paging/search, segment search/timeline seek, tagging/removal, review/skip, cross-map undo, conflict reconciliation, checksum mismatch, worker preview, play/seek, upload, tag creation, stale responses, themes, 1280/768/390/320 layouts. API is synthetic.",
+      "PASS: catalog, paging/search, segment search/timeline seek, collection import/resolve/export, tagging/removal, review/skip, cross-map undo, conflict reconciliation, checksum mismatch, worker preview, play/seek, upload, tag creation, stale responses, themes, 1280/768/390/320 layouts. API is synthetic.",
     );
   } finally {
     await browser.close();

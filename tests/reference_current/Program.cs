@@ -20,6 +20,11 @@ using osu.Game.Skinning;
 using osu.Game.Utils;
 
 Logger.Enabled = false;
+if (args.Length >= 3 && args[0] == "--collection-probe")
+{
+    await CollectionProbe.Run(args[1], args[2..]);
+    return;
+}
 LegacyDifficultyCalculatorBeatmapDecoder.Register();
 using var stream = new MemoryStream();
 Console.OpenStandardInput().CopyTo(stream);

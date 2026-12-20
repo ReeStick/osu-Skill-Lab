@@ -116,6 +116,7 @@ class LabRow(Contract):
     version: str
     features: BasicFeatures
     label: LabelView | None = None
+    md5: str | None = None
 
 
 class CollectionPage(Contract):

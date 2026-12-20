@@ -10,7 +10,12 @@ PostgreSQL 17, SQLAlchemy 2.0 async с asyncpg, Alembic через `run_sync`.
 Ревизия `0004_sources` добавляет четвёртую — `beatmap_sources`: происхождение
 download bytes и версии metadata adapter, отдельно от официального API match.
 `0005_batch_jobs` добавляет batch/jobs/provider budgets, `0006_label_lab` — пять
-таблиц разметки, правил и model lineage. Итого 12 предметных таблиц, без исходников.
+таблиц разметки, правил и model lineage. `0007_difficulty` добавляет difficulty
+snapshots; `0008_official_performance` — score-dependent performance snapshots.
+`0009_segments` добавляет segment snapshots, typed windows и отдельные
+candidate spans. Итого 17 предметных таблиц, без исходников.
+Обмен коллекциями не создаёт постоянных таблиц. [Segment contract](catalogue-segments.md),
+[collection exchange](collection-exchange.md).
 Решение о временном входе и компактных результатах:
 [ADR-0003](../adr/0003-transient-inputs-compact-results.md).
 
