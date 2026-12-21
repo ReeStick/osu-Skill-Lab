@@ -53,6 +53,7 @@ Docker включает закреплённый .NET 8 reference. Сборка 
 ## Контракты
 
 - [Каталог и теги](docs/architecture/catalogue-segments.md)
+- [Спецификация навыков и план развития классификации](docs/architecture/skill-taxonomy.md)
 - [Парсер](docs/architecture/osu-parser.md), [gameplay](docs/architecture/gameplay-measurements.md)
 - [Difficulty](docs/architecture/difficulty-runtime.md), [официальный PP](docs/architecture/current-engine.md)
 - [БД и версии](docs/architecture/database.md), [batch и worker](docs/architecture/batch-processing.md)
