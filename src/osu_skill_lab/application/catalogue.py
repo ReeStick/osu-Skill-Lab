@@ -1,5 +1,8 @@
 """Read contracts for the map catalogue."""
 
+from dataclasses import dataclass
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata
@@ -35,6 +38,13 @@ class CatalogueFilters(BaseModel):
         return self
 
 
+@dataclass(frozen=True, slots=True)
+class ClassifiedSkill(SkillCoverage):
+    group: Literal["pattern", "ability"]
+    parent: str | None
+    is_main: bool
+
+
 class CatalogueRow(BaseModel):
     analysis_id: int
     title: str
@@ -46,7 +56,7 @@ class CatalogueRow(BaseModel):
     ar: float
     od: float
     current: bool
-    tags: list[SkillCoverage]
+    tags: list[ClassifiedSkill]
 
 
 class CataloguePage(BaseModel):
@@ -58,7 +68,7 @@ class CataloguePage(BaseModel):
 
 class SkillVersion(BaseModel):
     snapshot: SegmentMetadata
-    skills: list[SkillCoverage]
+    skills: list[ClassifiedSkill]
     legacy_coverage: dict[str, float]
 
 

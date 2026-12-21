@@ -55,7 +55,7 @@ async function loadCatalogue(append = false) {
     cursor = page.next_cursor;
     $("more").hidden = !cursor;
     $("catalogue-status").textContent = "Актуальный анализ " + page.covered_maps + " / " + page.catalogue_maps +
-      " · " + (page.rows.length || append ? "Покрытие от 20%" : "По выбранным параметрам карт нет");
+      " · " + (page.rows.length || append ? "Основные теги" : "По выбранным параметрам карт нет");
   } catch (error) {
     if (token === catalogueToken) $("catalogue-status").textContent = error.message;
   } finally {
@@ -130,15 +130,17 @@ function renderSkills(version, token) {
   }
   const total = selected.analysis.features.head_object_count;
   const byKind = new Map(version.skills.map(s => [s.skill,s]));
-  if (!version.skills.some(s => s.coverage >= threshold)) panel.append(el("p","Ни один навык не достиг порога " + percent(threshold) + ".","muted"));
+  const gap = version.snapshot.configuration.leader_gap;
+  const rule = "от " + percent(threshold) + (gap == null ? "" : " и не далее " + number(gap * 100) + " п.п. от лидера");
+  if (!version.skills.some(s => s.is_main)) panel.append(el("p","Основных тегов нет. Минимальное покрытие " + percent(threshold) + ".","muted"));
   function skillPanel(kind) {
     const s = byKind.get(kind) || {coverage:0, covered_notes:0, sections:0,longest_notes:0};
     const detail = el("details");
     const summary = el("summary",null,"skill-head");
-    summary.append(el("span",names[kind]),el("span",percent(s.coverage) + (s.coverage >= threshold ? " · тег" : "")));
+    summary.append(el("span",names[kind]),el("span",percent(s.coverage) + (s.is_main ? " · тег" : "")));
     const bar = el("progress");
     bar.max = 1; bar.value = s.coverage;
-    detail.append(summary,bar,el("p",s.covered_notes + " из " + total + " нот · порог " + percent(threshold) +
+    detail.append(summary,bar,el("p",s.covered_notes + " из " + total + " нот · тег " + rule +
       " · " + s.sections + " участков · непрерывное покрытие до " + s.longest_notes + " нот"));
     detail.append(el("p",criteria(kind,version.snapshot.configuration),"muted"));
     const evidence = el("div");
@@ -151,7 +153,7 @@ function renderSkills(version, token) {
   for (const kind of Object.keys(families).sort((a,b)=>(byKind.get(b)?.coverage||0)-(byKind.get(a)?.coverage||0))) {
     const detail = skillPanel(kind);
     for (const sub of families[kind]) if (byKind.has(sub)) detail.append(skillPanel(sub));
-    (byKind.get(kind)?.coverage >= threshold ? panel : rest).append(detail);
+    (byKind.get(kind)?.is_main ? panel : rest).append(detail);
   }
   if (rest.children.length > 1) panel.append(rest);
 }
@@ -166,8 +168,8 @@ function renderComparison(current) {
   const node = $("version-result"); node.replaceChildren();
   const oldThreshold = previous.snapshot.configuration.tag_threshold;
   const newThreshold = current?.snapshot.configuration.tag_threshold;
-  const old = new Map(previous.skills.map(s=>[s.skill,s.coverage]));
-  const now = new Map((current?.skills||[]).map(s=>[s.skill,s.coverage]));
+  const old = new Map(previous.skills.map(s=>[s.skill,s]));
+  const now = new Map((current?.skills||[]).map(s=>[s.skill,s]));
   if (oldThreshold == null) node.append(el("p","Прежняя версия не присваивала основные теги. Исторические проценты относятся к переходам.","muted"));
   const before = previous.snapshot.configuration;
   const after = current?.snapshot.configuration;
@@ -183,6 +185,8 @@ function renderComparison(current) {
   }
   if (oldThreshold != null && newThreshold != null && oldThreshold !== newThreshold)
     node.append(el("p","Порог тега " + percent(oldThreshold) + " → " + percent(newThreshold),"muted"));
+  if (after?.leader_gap != null && before.leader_gap !== after.leader_gap)
+    node.append(el("p","Главные навыки отстают от лидера своей группы максимум на " + number(after.leader_gap * 100) + " п.п.","muted"));
   if (after?.pattern_version?.endsWith("/6") && before.pattern_version !== after.pattern_version)
     node.append(el("p","Cutstreams: одиночный резкий скачок spacing теперь учитывается также при относительном увеличении на " +
       after.skill_rule.cut_min_rise_radii + " радиуса и достаточном контрасте с соседними переходами.","muted"));
@@ -191,9 +195,9 @@ function renderComparison(current) {
   for (const title of ["Навык","Было","Сейчас","Изменение"]) head.append(el("th",title));
   table.append(head);
   for (const kind of Object.keys(names)) {
-    const a=old.get(kind)||0,b=now.get(kind)||0;
+    const a=old.get(kind)?.coverage||0,b=now.get(kind)?.coverage||0;
     const comparable = oldThreshold != null && previous.snapshot.status === "complete" && newThreshold != null && current.snapshot.status === "complete";
-    const oldTag=a>=oldThreshold, newTag=b>=newThreshold;
+    const oldTag=Boolean(old.get(kind)?.is_main), newTag=Boolean(now.get(kind)?.is_main);
     const legacy = previous.legacy_coverage[kind];
     const tr=el("tr");
     for (const value of [names[kind],

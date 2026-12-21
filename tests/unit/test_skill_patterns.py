@@ -4,7 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from osu_skill_lab.analysis.map_skills import KINDS, summarize
+from osu_skill_lab.analysis.map_skills import (
+    KINDS,
+    SKILLS,
+    SkillCoverage,
+    SkillDefinition,
+    main_skills,
+    summarize,
+)
 from osu_skill_lab.analysis.parser import parse_osu
 from osu_skill_lab.analysis.skill_patterns import catalogue_patterns, measure_skill_patterns
 from osu_skill_lab.application.segment_preparation import prepare_segments
@@ -74,6 +81,58 @@ def test_relative_cut_between_tight_notes() -> None:
         if expected:
             assert cuts[0].note_count == 6
             assert cuts[0].cut_target_ms == 1261
+
+
+@pytest.mark.parametrize(
+    ("counts", "expected"),
+    [
+        ({"jump": 6500, "stream": 2000, "burst": 1500}, {"jump"}),
+        ({"jump": 3200, "stream": 2600, "burst": 1900}, {"jump", "stream"}),
+        ({"jump": 3000, "stream": 2000, "burst": 1999}, {"jump", "stream"}),
+        ({"jump": 900, "stream": 1500, "burst": 1200}, {"stream", "burst"}),
+        ({"jump": 1200, "stream": 900}, {"jump"}),
+        ({"jump": 999, "stream": 800}, set()),
+        ({"jump": 1000}, {"jump"}),
+        ({"jump": 2500, "stream": 2500, "burst": 2500}, {"jump", "stream", "burst"}),
+        ({"jump": 5500, "linear_jump": 4000, "slider_jump": 1500}, {"jump", "linear_jump"}),
+        ({"jump": 6000, "stream": 3000, "spaced_stream": 2500}, {"jump"}),
+        (
+            {"jump": 3000, "linear_jump": 1500, "slider_jump": 1000},
+            {"jump", "linear_jump", "slider_jump"},
+        ),
+        ({}, set()),
+    ],
+)
+def test_main_skill_selection(counts: dict[str, int], expected: set[str]) -> None:
+    rows = [SkillCoverage(key, count, count / 10_000, 1, count) for key, count in counts.items()]
+    assert main_skills(rows, 10_000) == expected
+
+
+def test_ability_and_pattern_groups_have_independent_leaders() -> None:
+    definitions = {
+        **SKILLS,
+        "stamina": SkillDefinition("ability"),
+        "speed": SkillDefinition("ability"),
+        "reading": SkillDefinition("ability"),
+        "sustained_speed": SkillDefinition("ability", "speed"),
+    }
+    counts = {
+        "stream": 4200,
+        "burst": 1500,
+        "stamina": 6500,
+        "speed": 6200,
+        "reading": 2200,
+        "sustained_speed": 3000,
+        "experimental": 9900,
+    }
+    rows = [SkillCoverage(key, count, count / 10_000, 1, count) for key, count in counts.items()]
+    assert main_skills(rows, 10_000, definitions) == {
+        "stream",
+        "stamina",
+        "speed",
+        "sustained_speed",
+    }
+    assert not main_skills(rows, 4, definitions)
 
 
 def test_tapping_group_ending_at_slider_head() -> None:

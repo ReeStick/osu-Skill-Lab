@@ -1,4 +1,4 @@
-"""Offline commands; importing this module does not configure or connect to a database."""
+"""CLI commands; importing this module does not configure or connect to a database."""
 
 import argparse
 import json
@@ -26,6 +26,10 @@ from osu_skill_lab.infrastructure.osz import ArchiveError, extract_osz
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="osu-skill-lab")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser(
+        "reclassify-catalogue",
+        help="Create current tag snapshots from compatible saved catalogue measurements",
+    )
     extract = commands.add_parser("extract-osz", help="Extract only .osu files from local .osz")
     extract.add_argument("source", type=Path, help="One archive or a directory (non-recursive)")
     extract.add_argument("--output-dir", type=Path, default=Path("data/unpacked_osu_maps"))
@@ -118,6 +122,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     patterns.add_argument("--min-spacing-px", type=float, default=0)
     patterns.add_argument("--max-spacing-px", type=float)
     args = parser.parse_args(argv)
+    if args.command == "reclassify-catalogue":
+        import asyncio
+
+        from osu_skill_lab.application.reclassification import reclassify_catalogue
+
+        print(f"Created {asyncio.run(reclassify_catalogue())} catalogue snapshots")
+        return 0
     source = Path(args.source)
     playback = NOMOD
     if args.command in {

@@ -25,7 +25,9 @@ MAX_WINDOWS = 2048
 MAX_CANDIDATES = 4096
 
 
-def segment_configuration(legacy: bool = False) -> dict[str, object]:
+def segment_configuration(
+    legacy: bool = False, *, previous_classification: bool = False
+) -> dict[str, object]:
     return {
         "schema_version": "catalogue-segments/1" if legacy else "catalogue-segments/4",
         **(
@@ -34,9 +36,23 @@ def segment_configuration(legacy: bool = False) -> dict[str, object]:
             else {
                 "skill_rule": asdict(skill_patterns.SKILL_RULE),
                 "jump_rule": asdict(skill_patterns.JUMP_RULE),
-                "classification_version": map_skills.VERSION,
+                "classification_version": (
+                    map_skills.LEGACY_VERSION if previous_classification else map_skills.VERSION
+                ),
                 "min_pattern_notes": map_skills.MIN_NOTES,
-                "tag_threshold": map_skills.TAG_THRESHOLD,
+                "tag_threshold": (
+                    map_skills.LEGACY_THRESHOLD
+                    if previous_classification
+                    else map_skills.MIN_PERCENT / 100
+                ),
+                **(
+                    {}
+                    if previous_classification
+                    else {
+                        "leader_gap": map_skills.LEADER_GAP_PERCENT / 100,
+                        "skills": {key: asdict(value) for key, value in map_skills.SKILLS.items()},
+                    }
+                ),
             }
         ),
         "provider": "ppy.osu.Game.Rulesets.Osu",

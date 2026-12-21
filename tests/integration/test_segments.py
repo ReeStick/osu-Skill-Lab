@@ -6,12 +6,14 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Connection, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from osu_skill_lab.application.osu_metadata import OsuMetadata
 from osu_skill_lab.application.preparation import PreparedAnalysis, prepare_analysis
-from osu_skill_lab.application.segment_preparation import segment_identity
+from osu_skill_lab.application.segment_preparation import segment_configuration, segment_identity
 from osu_skill_lab.config import Settings
 from osu_skill_lab.infrastructure.analysis_repository import save_analysis
 from osu_skill_lab.infrastructure.osu_repository import save_match
@@ -20,6 +22,7 @@ from osu_skill_lab.infrastructure.segment_models import (
     SegmentResult,
     SegmentWindow,
 )
+from osu_skill_lab.infrastructure.segment_repository import reclassify_batch
 from osu_skill_lab.main import create_app
 from tests.unit.test_difficulty import HEADER
 
@@ -99,7 +102,7 @@ async def test_upload_search_same_window_and_timeline(
                     "/lab/api/catalogue",
                     params={
                         "q": "Mapper",
-                        "skill": "jump",
+                        "skill": "stream",
                         "min_ar": 0,
                         "max_od": 10,
                     },
@@ -108,7 +111,11 @@ async def test_upload_search_same_window_and_timeline(
             assert page["covered_maps"] == 1
             assert page["rows"][0]["analysis_id"] == analysis_id
             assert page["rows"][0]["sr"] is not None
-            assert all(s["coverage"] >= 0.2 for s in page["rows"][0]["tags"])
+            assert {s["skill"] for s in page["rows"][0]["tags"]} == {"stream"}
+            assert all(s["is_main"] and s["coverage"] >= 0.1 for s in page["rows"][0]["tags"])
+            assert (await client.get("/lab/api/catalogue", params={"skill": "jump"})).json()[
+                "rows"
+            ] == []
             assert (
                 await client.get(
                     "/lab/api/catalogue",
@@ -178,3 +185,89 @@ async def test_recover_failed_and_preserve_versioned_rows(
         assert await session.scalar(select(func.count()).select_from(SegmentCandidate)) == 2 * len(
             original.candidates
         )
+
+
+async def test_reclassify_stored_measurements_preserves_history(
+    migrated_engine: AsyncEngine, database_settings: Settings, reference: Path
+) -> None:
+    prepared = prepare_analysis(input_map(), True, reference)
+    assert isinstance(prepared, PreparedAnalysis)
+    snapshot = prepared.segment_snapshot
+    assert snapshot is not None and snapshot.status == "complete"
+    old_config = segment_configuration(previous_classification=True)
+    old = replace(
+        snapshot,
+        configuration=old_config,
+        identity_sha256=segment_identity(
+            prepared.source_sha256.hex(), prepared.parser_version, old_config
+        ),
+    )
+    sessions = async_sessionmaker(migrated_engine, expire_on_commit=False)
+    async with sessions() as session, session.begin():
+        record = (await save_analysis(session, replace(prepared, segment_snapshot=old))).record
+        now = datetime.now(UTC)
+        await save_match(
+            session,
+            record.beatmap.input_id,
+            OsuMetadata(
+                123,
+                456,
+                record.beatmap.md5,
+                "Verified",
+                "Artist",
+                "Mapper",
+                7,
+                "Difficulty",
+                "ranked",
+                now,
+                now,
+            ),
+        )
+    async with sessions() as session, session.begin():
+        _, created = await reclassify_batch(session)
+        assert created == 1
+    async with sessions() as session, session.begin():
+        assert (await reclassify_batch(session))[1] == 0
+        assert await session.scalar(select(func.count()).select_from(SegmentResult)) == 2
+        assert await session.scalar(select(func.count()).select_from(SegmentWindow)) == 2 * len(
+            snapshot.windows
+        )
+        assert await session.scalar(select(func.count()).select_from(SegmentCandidate)) == 2 * len(
+            snapshot.candidates
+        )
+
+    def replay_tag_migration(connection: Connection) -> None:
+        config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0011_map_skill_coverage")
+        command.upgrade(config, "head")
+
+    async with migrated_engine.begin() as connection:
+        await connection.run_sync(replay_tag_migration)
+    app = create_app(database_settings.model_copy(update={"segment_reference_dll": reference}))
+    async with app.router.lifespan_context(app):
+        app.state.database.session_factory.configure(bind=migrated_engine)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            card = (await client.get(f"/lab/api/analyses/{record.id}")).json()
+            assert card["current_identity"] == snapshot.identity_sha256
+            versions = {v["snapshot"]["identity_sha256"]: v for v in card["versions"]}
+            before = {s["skill"]: s for s in versions[old.identity_sha256]["skills"]}
+            after = {s["skill"]: s for s in versions[snapshot.identity_sha256]["skills"]}
+            assert before["jump"]["is_main"] and not after["jump"]["is_main"]
+            assert before["stream"]["is_main"] and after["stream"]["is_main"]
+            assert {key: s["covered_notes"] for key, s in before.items()} == {
+                key: s["covered_notes"] for key, s in after.items()
+            }
+            assert (await client.get("/lab/api/catalogue", params={"skill": "jump"})).json()[
+                "rows"
+            ] == []
+            assert (
+                len(
+                    (await client.get("/lab/api/catalogue", params={"skill": "stream"})).json()[
+                        "rows"
+                    ]
+                )
+                == 1
+            )

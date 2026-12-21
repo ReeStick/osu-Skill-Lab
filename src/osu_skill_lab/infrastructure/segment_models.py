@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     String,
+    false,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -92,6 +93,7 @@ class MapSkillCoverage(Base):
     coverage: Mapped[float] = mapped_column(Float)
     sections: Mapped[int] = mapped_column(Integer)
     longest_notes: Mapped[int] = mapped_column(Integer)
+    is_main: Mapped[bool] = mapped_column(server_default=false())
 
 
 class SegmentWindow(Base):

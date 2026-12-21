@@ -1,16 +1,15 @@
 from dataclasses import asdict
-from typing import cast
 
 from sqlalchemy import and_, exists, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.analysis.difficulty import DIFFICULTY_CONFIGURATION, canonical_sha256
-from osu_skill_lab.analysis.map_skills import TAG_THRESHOLD, SkillCoverage
-from osu_skill_lab.analysis.pattern_candidates import Kind
+from osu_skill_lab.analysis.map_skills import SKILLS
 from osu_skill_lab.application.catalogue import (
     CatalogueFilters,
     CataloguePage,
     CatalogueRow,
+    ClassifiedSkill,
     MapDetail,
     SkillVersion,
 )
@@ -27,9 +26,17 @@ from osu_skill_lab.infrastructure.models import (
 from osu_skill_lab.infrastructure.segment_models import MapSkill, MapSkillCoverage, SegmentResult
 
 
-def coverage_value(row: MapSkillCoverage) -> SkillCoverage:
-    return SkillCoverage(
-        cast(Kind, row.skill), row.covered_notes, row.coverage, row.sections, row.longest_notes
+def coverage_value(row: MapSkillCoverage) -> ClassifiedSkill:
+    definition = SKILLS[row.skill]
+    return ClassifiedSkill(
+        row.skill,
+        row.covered_notes,
+        row.coverage,
+        row.sections,
+        row.longest_notes,
+        definition.group,
+        definition.parent,
+        row.is_main,
     )
 
 
@@ -124,7 +131,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             and_(
                 MapSkillCoverage.snapshot_id == SegmentResult.id,
                 MapSkillCoverage.skill == filters.skill,
-                MapSkillCoverage.coverage >= TAG_THRESHOLD,
+                MapSkillCoverage.is_main.is_(True),
             ),
         )
     if filters.cursor:
@@ -146,11 +153,11 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         select(MapSkillCoverage)
         .where(
             MapSkillCoverage.snapshot_id.in_(snapshot_ids),
-            MapSkillCoverage.coverage >= TAG_THRESHOLD,
+            MapSkillCoverage.is_main.is_(True),
         )
         .order_by(MapSkillCoverage.coverage.desc(), MapSkillCoverage.skill)
     )
-    tags: dict[int, list[SkillCoverage]] = {}
+    tags: dict[int, list[ClassifiedSkill]] = {}
     for skill in skills:
         tags.setdefault(skill.snapshot_id, []).append(coverage_value(skill))
     rows = []

@@ -1,15 +1,20 @@
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
+from datetime import UTC, datetime
+from time import perf_counter
 from typing import Literal, cast
 
 from sqlalchemy import insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from osu_skill_lab.analysis import map_skills
 from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata, SegmentSnapshot, WindowValues
 from osu_skill_lab.analysis.difficulty import canonical_sha256
 from osu_skill_lab.analysis.pattern_candidates import PatternSpan
-from osu_skill_lab.application.segment_preparation import segment_configuration
+from osu_skill_lab.application.preparation import pipeline_identity
+from osu_skill_lab.application.segment_preparation import segment_configuration, segment_identity
+from osu_skill_lab.infrastructure.models import AnalysisResult, BeatmapInput
 from osu_skill_lab.infrastructure.segment_models import (
     MapSkillCoverage,
     SegmentCandidate,
@@ -95,10 +100,15 @@ async def save_snapshot(
                 for i, span in enumerate(snapshot.candidates)
             ],
         )
-    if snapshot.configuration.get("classification_version") == map_skills.VERSION:
+    classifier = snapshot.configuration.get("classification_version")
+    if classifier in (map_skills.VERSION, map_skills.LEGACY_VERSION):
+        measured = map_skills.summarize(snapshot.candidates, total_notes)
+        if classifier == map_skills.VERSION:
+            main = map_skills.main_skills(measured, total_notes)
+        else:
+            main = {s.skill for s in measured if s.coverage >= map_skills.LEGACY_THRESHOLD}
         coverage = [
-            dict(snapshot_id=snapshot_id, **asdict(s))
-            for s in map_skills.summarize(snapshot.candidates, total_notes)
+            dict(snapshot_id=snapshot_id, is_main=s.skill in main, **asdict(s)) for s in measured
         ]
         if coverage:
             await session.execute(insert(MapSkillCoverage), coverage)
@@ -144,3 +154,56 @@ async def current_timeline(
         windows=tuple(window_values(w) for w in windows),
         candidates=tuple(candidate_values(c) for c in candidates),
     )
+
+
+async def reclassify_batch(
+    session: AsyncSession, after_id: int = 0, limit: int = 25
+) -> tuple[int, int]:
+    """Create new versioned snapshots from compatible, complete stored measurements."""
+    algorithm, parser, basic_config = pipeline_identity()
+    previous_config = segment_configuration(previous_classification=True)
+    current_config = segment_configuration()
+    current = aliased(SegmentResult)
+    rows = (
+        await session.execute(
+            select(SegmentResult, BeatmapInput.source_sha256, AnalysisResult.head_object_count)
+            .join(BeatmapInput, BeatmapInput.id == SegmentResult.input_id)
+            .join(AnalysisResult, AnalysisResult.input_id == SegmentResult.input_id)
+            .where(
+                SegmentResult.id > after_id,
+                SegmentResult.parser_version == parser,
+                SegmentResult.configuration_sha256 == canonical_sha256(previous_config),
+                SegmentResult.status == "complete",
+                AnalysisResult.algorithm_version == algorithm,
+                AnalysisResult.parser_version == parser,
+                AnalysisResult.configuration_sha256 == basic_config,
+                ~select(current.id)
+                .where(
+                    current.input_id == SegmentResult.input_id,
+                    current.parser_version == parser,
+                    current.configuration_sha256 == canonical_sha256(current_config),
+                    current.status == "complete",
+                )
+                .exists(),
+            )
+            .order_by(SegmentResult.id)
+            .limit(limit)
+        )
+    ).all()
+    created = 0
+    for row, source_sha256, total_notes in rows:
+        start = perf_counter()
+        source = await current_timeline(
+            session, row.input_id, parser, identity_sha256=row.identity_sha256.hex()
+        )
+        if source is None or source.configuration != previous_config:
+            raise RuntimeError("Compatible catalogue snapshot disappeared or changed")
+        clone = replace(
+            source,
+            configuration=current_config,
+            identity_sha256=segment_identity(source_sha256.hex(), parser, current_config),
+            computed_at=datetime.now(UTC),
+            elapsed_ms=(perf_counter() - start) * 1000,
+        )
+        created += await save_snapshot(session, row.input_id, clone, total_notes)
+    return (rows[-1][0].id if rows else after_id), created
