@@ -11,6 +11,7 @@ from alembic.config import Config
 from sqlalchemy import Connection, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
+from osu_skill_lab.analysis import map_skills
 from osu_skill_lab.application.osu_metadata import OsuMetadata
 from osu_skill_lab.application.preparation import PreparedAnalysis, prepare_analysis
 from osu_skill_lab.application.segment_preparation import segment_configuration, segment_identity
@@ -112,7 +113,10 @@ async def test_upload_search_same_window_and_timeline(
             assert page["rows"][0]["analysis_id"] == analysis_id
             assert page["rows"][0]["sr"] is not None
             assert {s["skill"] for s in page["rows"][0]["tags"]} == {"stream"}
-            assert all(s["is_main"] and s["coverage"] >= 0.1 for s in page["rows"][0]["tags"])
+            assert all(
+                s["is_main"] and s["difficulty_share"] >= 0.1 for s in page["rows"][0]["tags"]
+            )
+            assert all(p["difficulty_share"] is not None for p in report["candidates"])
             assert (await client.get("/lab/api/catalogue", params={"skill": "jump"})).json()[
                 "rows"
             ] == []
@@ -194,13 +198,19 @@ async def test_reclassify_stored_measurements_preserves_history(
     assert isinstance(prepared, PreparedAnalysis)
     snapshot = prepared.segment_snapshot
     assert snapshot is not None and snapshot.status == "complete"
-    old_config = segment_configuration(previous_classification=True)
+    old_config = segment_configuration(classification_version=map_skills.LEGACY_VERSION)
+    note_config = segment_configuration(classification_version=map_skills.NOTE_VERSION)
+    note_identity = segment_identity(
+        prepared.source_sha256.hex(), prepared.parser_version, note_config
+    )
     old = replace(
         snapshot,
         configuration=old_config,
         identity_sha256=segment_identity(
             prepared.source_sha256.hex(), prepared.parser_version, old_config
         ),
+        candidates=tuple(replace(p, difficulty_share=None) for p in snapshot.candidates),
+        difficulty_shares=(),
     )
     sessions = async_sessionmaker(migrated_engine, expire_on_commit=False)
     async with sessions() as session, session.begin():
@@ -244,6 +254,8 @@ async def test_reclassify_stored_measurements_preserves_history(
 
     async with migrated_engine.begin() as connection:
         await connection.run_sync(replay_tag_migration)
+    async with sessions() as session, session.begin():
+        await save_analysis(session, prepared)
     app = create_app(database_settings.model_copy(update={"segment_reference_dll": reference}))
     async with app.router.lifespan_context(app):
         app.state.database.session_factory.configure(bind=migrated_engine)
@@ -254,12 +266,16 @@ async def test_reclassify_stored_measurements_preserves_history(
             assert card["current_identity"] == snapshot.identity_sha256
             versions = {v["snapshot"]["identity_sha256"]: v for v in card["versions"]}
             before = {s["skill"]: s for s in versions[old.identity_sha256]["skills"]}
-            after = {s["skill"]: s for s in versions[snapshot.identity_sha256]["skills"]}
+            after = {s["skill"]: s for s in versions[note_identity]["skills"]}
+            weighted = {s["skill"]: s for s in versions[snapshot.identity_sha256]["skills"]}
             assert before["jump"]["is_main"] and not after["jump"]["is_main"]
             assert before["stream"]["is_main"] and after["stream"]["is_main"]
             assert {key: s["covered_notes"] for key, s in before.items()} == {
                 key: s["covered_notes"] for key, s in after.items()
             }
+            assert all(s["difficulty_share"] is None for s in after.values())
+            assert weighted["stream"]["difficulty_share"] > weighted["jump"]["difficulty_share"]
+            assert weighted["stream"]["is_main"] and not weighted["jump"]["is_main"]
             assert (await client.get("/lab/api/catalogue", params={"skill": "jump"})).json()[
                 "rows"
             ] == []

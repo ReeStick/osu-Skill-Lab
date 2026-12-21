@@ -28,7 +28,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser(
         "reclassify-catalogue",
-        help="Create current tag snapshots from compatible saved catalogue measurements",
+        help="Rebuild historical note-based v2 tags from compatible v1 measurements",
     )
     extract = commands.add_parser("extract-osz", help="Extract only .osu files from local .osz")
     extract.add_argument("source", type=Path, help="One archive or a directory (non-recursive)")

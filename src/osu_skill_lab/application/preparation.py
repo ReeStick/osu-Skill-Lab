@@ -80,7 +80,7 @@ def full_pipeline_identity(
 
         config["segments"] = segment_configuration(legacy)
     return (
-        ("basic-difficulty-segments/1" if legacy else "basic-difficulty-segments/7")
+        ("basic-difficulty-segments/1" if legacy else "basic-difficulty-segments/8")
         if include_segments
         else "basic-and-difficulty/1",
         PARSER_VERSION,
@@ -121,7 +121,9 @@ def prepare_analysis(
     if segment_reference_dll is not None:
         from osu_skill_lab.application.segment_preparation import prepare_segments
 
-        segment_snapshot = prepare_segments(data, beatmap, segment_reference_dll, legacy_segments)
+        segment_snapshot = prepare_segments(
+            data, beatmap, segment_reference_dll, legacy_segments, difficulty=engine_difficulty
+        )
     return PreparedAnalysis(
         bytes.fromhex(beatmap.source_sha256),
         hashlib.md5(data, usedforsecurity=False).digest(),

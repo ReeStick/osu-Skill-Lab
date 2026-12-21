@@ -83,7 +83,18 @@ class MapSkill(Base):
 
 class MapSkillCoverage(Base):
     __tablename__ = "map_skill_coverage"
-    __table_args__ = (Index("ix_map_skill_coverage_rank", "skill", "coverage", "snapshot_id"),)
+    __table_args__ = (
+        Index("ix_map_skill_coverage_rank", "skill", "coverage", "snapshot_id"),
+        Index("ix_map_skill_difficulty_rank", "skill", "difficulty_share", "snapshot_id"),
+        CheckConstraint(
+            "(difficulty_share IS NULL AND aim_share IS NULL AND speed_share IS NULL) OR "
+            "(difficulty_share IS NOT NULL AND aim_share IS NOT NULL AND speed_share IS NOT NULL "
+            "AND difficulty_share BETWEEN 0 AND 1 AND aim_share BETWEEN 0 AND 1 "
+            "AND speed_share BETWEEN 0 AND 1 "
+            "AND abs(difficulty_share - aim_share - speed_share) <= 1e-10)",
+            name="difficulty_shares",
+        ),
+    )
 
     snapshot_id: Mapped[int] = mapped_column(
         ForeignKey("segment_snapshots.id", ondelete="CASCADE"), primary_key=True
@@ -94,6 +105,9 @@ class MapSkillCoverage(Base):
     sections: Mapped[int] = mapped_column(Integer)
     longest_notes: Mapped[int] = mapped_column(Integer)
     is_main: Mapped[bool] = mapped_column(server_default=false())
+    difficulty_share: Mapped[float | None] = mapped_column(Float)
+    aim_share: Mapped[float | None] = mapped_column(Float)
+    speed_share: Mapped[float | None] = mapped_column(Float)
 
 
 class SegmentWindow(Base):
@@ -132,6 +146,9 @@ class SegmentCandidate(Base):
     __tablename__ = "segment_candidates"
     __table_args__ = (
         CheckConstraint("end_ms > start_ms AND end_index > start_index", name="bounds"),
+        CheckConstraint(
+            "difficulty_share IS NULL OR difficulty_share BETWEEN 0 AND 1", name="difficulty_share"
+        ),
     )
 
     snapshot_id: Mapped[int] = mapped_column(
@@ -155,3 +172,4 @@ class SegmentCandidate(Base):
     median_absolute_turn_deg: Mapped[float | None] = mapped_column(Float)
     cut_target_ms: Mapped[float | None] = mapped_column(Float)
     cut_spacing_ratio: Mapped[float | None] = mapped_column(Float)
+    difficulty_share: Mapped[float | None] = mapped_column(Float)

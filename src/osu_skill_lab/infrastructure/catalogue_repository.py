@@ -37,6 +37,9 @@ def coverage_value(row: MapSkillCoverage) -> ClassifiedSkill:
         definition.group,
         definition.parent,
         row.is_main,
+        row.difficulty_share,
+        row.aim_share,
+        row.speed_share,
     )
 
 
@@ -124,7 +127,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
     covered = await session.scalar(
         select(func.count()).select_from(count_base).where(count_base.c.snapshot_id.is_not(None))
     )
-    score = MapSkillCoverage.coverage if filters.skill else literal(0.0)
+    score = MapSkillCoverage.difficulty_share if filters.skill else literal(0.0)
     if filters.skill:
         base = base.join(
             MapSkillCoverage,
@@ -155,7 +158,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             MapSkillCoverage.snapshot_id.in_(snapshot_ids),
             MapSkillCoverage.is_main.is_(True),
         )
-        .order_by(MapSkillCoverage.coverage.desc(), MapSkillCoverage.skill)
+        .order_by(MapSkillCoverage.difficulty_share.desc().nulls_last(), MapSkillCoverage.skill)
     )
     tags: dict[int, list[ClassifiedSkill]] = {}
     for skill in skills:
@@ -205,7 +208,10 @@ async def detail(session: AsyncSession, analysis_id: int) -> MapDetail | None:
         skills = await session.scalars(
             select(MapSkillCoverage)
             .where(MapSkillCoverage.snapshot_id == snapshot.id)
-            .order_by(MapSkillCoverage.coverage.desc(), MapSkillCoverage.skill)
+            .order_by(
+                func.coalesce(MapSkillCoverage.difficulty_share, MapSkillCoverage.coverage).desc(),
+                MapSkillCoverage.skill,
+            )
         )
         legacy = await session.scalars(select(MapSkill).where(MapSkill.snapshot_id == snapshot.id))
         versions.append(

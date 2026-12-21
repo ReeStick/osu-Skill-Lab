@@ -43,6 +43,9 @@ class ClassifiedSkill(SkillCoverage):
     group: Literal["pattern", "ability"]
     parent: str | None
     is_main: bool
+    difficulty_share: float | None = None
+    aim_share: float | None = None
+    speed_share: float | None = None
 
 
 class CatalogueRow(BaseModel):

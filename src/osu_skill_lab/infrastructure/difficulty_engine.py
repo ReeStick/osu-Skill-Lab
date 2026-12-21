@@ -18,6 +18,7 @@ from osu_skill_lab.analysis.difficulty import (
     difficulty_identity,
 )
 from osu_skill_lab.analysis.models import HitCircle, ParsedBeatmap, Slider, Spinner
+from osu_skill_lab.analysis.skill_difficulty import StrainProfile
 
 
 def _bounded_input(beatmap: ParsedBeatmap) -> bool:
@@ -147,4 +148,41 @@ def calculate_difficulty(
         # PyO3 panic exceptions inherit BaseException. Leave process cancellation alone.
         if type(exc).__module__ == "pyo3_runtime" and type(exc).__name__ == "PanicException":
             return result("failed", "engine_panic")
+        raise
+
+
+def calculate_strain_profile(
+    data: bytes, beatmap: ParsedBeatmap, snapshot: DifficultySnapshot | None = None
+) -> StrainProfile:
+    """Read section peaks from the same pinned calculator as catalogue SR."""
+    snapshot = snapshot or calculate_difficulty(data, beatmap)
+    if (
+        snapshot.status != "complete"
+        or snapshot.values is None
+        or snapshot.configuration != DIFFICULTY_CONFIGURATION
+        or snapshot.identity_sha256
+        != difficulty_identity(
+            beatmap.source_sha256, beatmap.parser_version, DIFFICULTY_CONFIGURATION
+        )
+        or hashlib.sha256(data).hexdigest() != beatmap.source_sha256
+        or version("rosu-pp-py") != DIFFICULTY_CONFIGURATION.binding_version
+    ):
+        raise ValueError("Pinned difficulty unavailable for attribution")
+    try:
+        native = rosu.Beatmap(bytes=data)
+        strains = rosu.Difficulty(mods=0, clock_rate=1.0, lazer=True).strains(native)
+        if strains.aim is None or strains.speed is None:
+            raise ValueError("Native aim or speed peaks missing")
+        return StrainProfile(
+            tuple(strains.aim),
+            tuple(strains.speed),
+            snapshot.values.aim_difficulty,
+            snapshot.values.speed_difficulty,
+            strains.section_length,
+        )
+    except Exception as exc:
+        raise ValueError("Native strain profile unavailable") from exc
+    except BaseException as exc:
+        if type(exc).__module__ == "pyo3_runtime" and type(exc).__name__ == "PanicException":
+            raise ValueError("Native strain profile unavailable") from None
         raise

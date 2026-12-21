@@ -10,15 +10,16 @@ from osu_skill_lab.analysis import (
     gameplay_segments,
     map_skills,
     pattern_candidates,
+    skill_difficulty,
     skill_patterns,
     visual_context,
 )
 from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot, WindowValues
-from osu_skill_lab.analysis.difficulty import canonical_sha256
+from osu_skill_lab.analysis.difficulty import DifficultySnapshot, canonical_sha256
 from osu_skill_lab.analysis.models import ParsedBeatmap, Spinner
 from osu_skill_lab.analysis.pattern_candidates import RULE
 from osu_skill_lab.analysis.patterns import ANCHOR_TOLERANCE
-from osu_skill_lab.infrastructure import reference_geometry
+from osu_skill_lab.infrastructure import difficulty_engine, reference_geometry
 
 QUERY = gameplay_segments.SegmentQuery(window_ms=2000, step_ms=1000)
 MAX_WINDOWS = 2048
@@ -26,8 +27,9 @@ MAX_CANDIDATES = 4096
 
 
 def segment_configuration(
-    legacy: bool = False, *, previous_classification: bool = False
+    legacy: bool = False, *, classification_version: str = map_skills.VERSION
 ) -> dict[str, object]:
+    previous_classification = classification_version == map_skills.LEGACY_VERSION
     return {
         "schema_version": "catalogue-segments/1" if legacy else "catalogue-segments/4",
         **(
@@ -36,14 +38,20 @@ def segment_configuration(
             else {
                 "skill_rule": asdict(skill_patterns.SKILL_RULE),
                 "jump_rule": asdict(skill_patterns.JUMP_RULE),
-                "classification_version": (
-                    map_skills.LEGACY_VERSION if previous_classification else map_skills.VERSION
-                ),
+                "classification_version": classification_version,
                 "min_pattern_notes": map_skills.MIN_NOTES,
                 "tag_threshold": (
                     map_skills.LEGACY_THRESHOLD
                     if previous_classification
                     else map_skills.MIN_PERCENT / 100
+                ),
+                **(
+                    {
+                        "tag_metric": "difficulty_share",
+                        "difficulty_attribution": skill_difficulty.configuration(),
+                    }
+                    if classification_version == map_skills.VERSION
+                    else {}
                 ),
                 **(
                     {}
@@ -88,7 +96,12 @@ def segment_identity(source_sha256: str, parser_version: str, config: dict[str, 
 
 
 def prepare_segments(
-    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, legacy: bool = False
+    data: bytes,
+    beatmap: ParsedBeatmap,
+    reference_dll: Path,
+    legacy: bool = False,
+    *,
+    difficulty: DifficultySnapshot | None = None,
 ) -> SegmentSnapshot:
     start = perf_counter()
     config = segment_configuration(legacy)
@@ -115,22 +128,34 @@ def prepare_segments(
         if len(segments.segments) > MAX_WINDOWS or len(patterns.spans) > MAX_CANDIDATES:
             error = "catalogue_row_limit"
         else:
-            return SegmentSnapshot(
-                identity,
-                beatmap.parser_version,
-                config,
-                "complete",
-                None,
-                (perf_counter() - start) * 1000,
-                datetime.now(UTC),
-                segments.total_map_objects,
-                patterns.examined_circle_transitions,
-                patterns.eligible_circle_transitions,
-                patterns.examined_slider_transitions,
-                patterns.eligible_slider_transitions,
-                tuple(WindowValues.from_segment(s) for s in segments.segments),
-                patterns.spans,
-            )
+            spans = patterns.spans
+            shares: tuple[skill_difficulty.SkillDifficulty, ...] = ()
+            if not legacy and spans:
+                try:
+                    profile = difficulty_engine.calculate_strain_profile(data, beatmap, difficulty)
+                    spans, shares = skill_difficulty.attribute_difficulty(
+                        tuple(obj.start_time_ms for obj in beatmap.hit_objects), spans, profile
+                    )
+                except ValueError:
+                    error = "difficulty_attribution_unavailable"
+            if error is None:
+                return SegmentSnapshot(
+                    identity,
+                    beatmap.parser_version,
+                    config,
+                    "complete",
+                    None,
+                    (perf_counter() - start) * 1000,
+                    datetime.now(UTC),
+                    segments.total_map_objects,
+                    patterns.examined_circle_transitions,
+                    patterns.eligible_circle_transitions,
+                    patterns.examined_slider_transitions,
+                    patterns.eligible_slider_transitions,
+                    tuple(WindowValues.from_segment(s) for s in segments.segments),
+                    spans,
+                    shares,
+                )
     except reference_geometry.ReferenceGeometryError:
         error = "reference_geometry_unavailable"
     except ValueError:

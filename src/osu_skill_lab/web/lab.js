@@ -8,6 +8,7 @@ const names = {jump:"Jumps", linear_jump:"Linear Jumps", slider_jump:"Slider Jum
   burst:"Bursts", spaced_burst:"Spaced Bursts"};
 const families = {jump:["linear_jump","slider_jump"], stream:["spaced_stream","cutstream"], burst:["spaced_burst"]};
 const percent = n => (n * 100).toFixed(2).replace(/\.?0+$/, "") + "%";
+const skillScore = s => s?.difficulty_share ?? s?.coverage ?? 0;
 const number = n => n == null ? "—" : Number(n.toFixed(2)).toString();
 const timecode = ms => Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0") + "." + String(Math.floor(ms % 1000)).padStart(3,"0");
 let cursor = null, catalogueToken = 0, selectionToken = 0, selected = null, previewFile = null;
@@ -22,7 +23,7 @@ function el(tag, text, cls) {
 function tags(list) {
   const box = el("div", null, "tag-list");
   for (const tag of list.filter(s => s.skill in families)) {
-    box.append(el("span", names[tag.skill] + " " + percent(tag.coverage), "tag"));
+    box.append(el("span", names[tag.skill] + " " + percent(skillScore(tag)) + (tag.difficulty_share != null ? " сложности" : ""), "tag"));
   }
   return box;
 }
@@ -97,7 +98,8 @@ async function renderEvidence(container, skill, version, token) {
     const report = await api("/analyses/" + selected.analysis.id + "/segments?identity_sha256=" + version.snapshot.identity_sha256);
     if (token !== selectionToken) return;
     const kinds = [skill, ...(families[skill] || [])];
-    const patterns = report.candidates.filter(p => kinds.includes(p.candidate)).sort((a,b) => b.note_count-a.note_count || a.start_ms-b.start_ms);
+    const patterns = report.candidates.filter(p => kinds.includes(p.candidate)).sort((a,b) =>
+      (b.difficulty_share ?? 0) - (a.difficulty_share ?? 0) || b.note_count-a.note_count || a.start_ms-b.start_ms);
     const examples = [];
     for (const p of patterns) {
       if (examples.some(x => p.start_index <= x.end_index && p.end_index >= x.start_index)) continue;
@@ -110,6 +112,7 @@ async function renderEvidence(container, skill, version, token) {
       button.onclick = () => openPreview(p.start_ms);
       box.append(button, el("div", names[p.candidate] + " · " + p.note_count + " нот · " +
         number(p.transitions_per_second) + " переходов/с · " + number(p.median_interval_ms) + " мс"));
+      if (p.difficulty_share != null) box.append(el("div", percent(p.difficulty_share) + " сложности карты"));
       box.append(el("div", "Медиана расстояния между головами " + number(p.median_head_spacing_radii) +
         " радиусов · от хвоста " + number(p.median_tail_spacing_radii) + " · поворот " + number(p.median_absolute_turn_deg) + "°"));
       if (p.cut_spacing_ratio != null) box.append(el("div", "Отношение spacing " + number(p.cut_spacing_ratio)));
@@ -132,16 +135,21 @@ function renderSkills(version, token) {
   const total = selected.analysis.features.head_object_count;
   const byKind = new Map(version.skills.map(s => [s.skill,s]));
   const gap = version.snapshot.configuration.leader_gap;
+  const difficultyMetric = version.snapshot.configuration.tag_metric === "difficulty_share";
   const rule = "от " + percent(threshold) + (gap == null ? "" : " и не далее " + number(gap * 100) + " п.п. от лидера");
-  if (!version.skills.some(s => s.is_main)) panel.append(el("p","Основных тегов нет. Минимальное покрытие " + percent(threshold) + ".","muted"));
+  if (!version.skills.some(s => s.is_main)) panel.append(el("p","Основных тегов нет. Минимальная доля " + (difficultyMetric ? "сложности " : "нот ") + percent(threshold) + ".","muted"));
   function skillPanel(kind) {
     const s = byKind.get(kind) || {coverage:0, covered_notes:0, sections:0,longest_notes:0};
     const detail = el("details");
     const summary = el("summary",null,"skill-head");
-    summary.append(el("span",names[kind]),el("span",percent(s.coverage) + (s.is_main ? " · тег" : "")));
+    summary.append(el("span",names[kind]),el("span",percent(skillScore(s)) + (difficultyMetric ? " сложности" : "") + (s.is_main ? " · тег" : "")));
     const bar = el("progress");
-    bar.max = 1; bar.value = s.coverage;
-    detail.append(summary,bar,el("p",s.covered_notes + " из " + total + " нот · тег " + rule +
+    bar.max = 1; bar.value = skillScore(s);
+    if (difficultyMetric) detail.append(summary,bar,el("p","Вклад в расчётную сложность: Aim " +
+      percent(s.aim_share ?? 0) + ", Speed " + percent(s.speed_share ?? 0) + " · тег " + rule +
+      ". Пики сложности секций 400 мс распределены по переходам, внутри навыка без повторного счёта."));
+    else detail.append(summary,bar);
+    detail.append(el("p",s.covered_notes + " из " + total + " нот (" + percent(s.coverage) + ")" + (difficultyMetric ? "" : " · тег " + rule) +
       " · " + s.sections + " участков · непрерывное покрытие до " + s.longest_notes + " нот"));
     detail.append(el("p",criteria(kind,version.snapshot.configuration),"muted"));
     const evidence = el("div");
@@ -151,7 +159,7 @@ function renderSkills(version, token) {
   }
   const rest = el("details");
   rest.append(el("summary","Остальные навыки"));
-  for (const kind of Object.keys(families).sort((a,b)=>(byKind.get(b)?.coverage||0)-(byKind.get(a)?.coverage||0))) {
+  for (const kind of Object.keys(families).sort((a,b)=>skillScore(byKind.get(b))-skillScore(byKind.get(a)))) {
     const detail = skillPanel(kind);
     for (const sub of families[kind]) if (byKind.has(sub)) detail.append(skillPanel(sub));
     (byKind.get(kind)?.is_main ? panel : rest).append(detail);
@@ -177,6 +185,11 @@ function renderComparison(current) {
   if (oldThreshold == null) node.append(el("p","Прежняя версия не присваивала основные теги. Исторические проценты относятся к переходам.","muted"));
   const before = previous.snapshot.configuration;
   const after = current?.snapshot.configuration;
+  const beforeMetric = before.tag_metric || "coverage";
+  const afterMetric = after?.tag_metric || "coverage";
+  const changedMetric = beforeMetric !== afterMetric;
+  if (changedMetric && afterMetric === "difficulty_share")
+    node.append(el("p","Основные теги теперь выбираются по доле расчётной сложности. Покрытие нот остаётся в деталях.","muted"));
   if (after && JSON.stringify(before.jump_rule) !== JSON.stringify(after.jump_rule) && after.jump_rule) {
     const b = before.jump_rule;
     const j = after.jump_rule;
@@ -198,10 +211,11 @@ function renderComparison(current) {
     node.append(el("p","Spaced Streams: широкие участки от пяти нот учитываются внутри длинных стримов.","muted"));
   const table = el("table");
   const head = el("tr");
-  for (const title of ["Навык","Было","Сейчас","Изменение"]) head.append(el("th",title));
+  for (const title of ["Навык", "Было · " + (beforeMetric === "difficulty_share" ? "сложность" : "ноты"),
+    "Сейчас · " + (afterMetric === "difficulty_share" ? "сложность" : "ноты"),"Изменение"]) head.append(el("th",title));
   table.append(head);
   for (const kind of Object.keys(names)) {
-    const a=old.get(kind)?.coverage||0,b=now.get(kind)?.coverage||0;
+    const a=skillScore(old.get(kind)),b=skillScore(now.get(kind));
     const comparable = oldThreshold != null && previous.snapshot.status === "complete" && newThreshold != null && current.snapshot.status === "complete";
     const oldTag=Boolean(old.get(kind)?.is_main), newTag=Boolean(now.get(kind)?.is_main);
     const legacy = previous.legacy_coverage[kind];
@@ -209,7 +223,7 @@ function renderComparison(current) {
     for (const value of [names[kind],
       previous.snapshot.status !== "complete" ? "Ошибка" : oldThreshold == null ? (legacy == null ? "—" : percent(legacy)) : percent(a)+(oldTag?" · тег":""),
       current?.snapshot.status === "complete" ? percent(b)+(newTag?" · тег":"") : "—",
-      comparable ? (oldTag===newTag ? number((b-a)*100)+" п.п." : newTag?"Добавлен":"Убран") : "—"]) tr.append(el("td",value));
+      comparable ? (oldTag===newTag ? (changedMetric ? "—" : number((b-a)*100)+" п.п.") : newTag?"Добавлен":"Убран") : "—"]) tr.append(el("td",value));
     table.append(tr);
   }
   node.append(table);

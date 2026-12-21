@@ -12,6 +12,7 @@ from osu_skill_lab.analysis import map_skills
 from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata, SegmentSnapshot, WindowValues
 from osu_skill_lab.analysis.difficulty import canonical_sha256
 from osu_skill_lab.analysis.pattern_candidates import PatternSpan
+from osu_skill_lab.analysis.skill_difficulty import SkillDifficulty
 from osu_skill_lab.application.preparation import pipeline_identity
 from osu_skill_lab.application.segment_preparation import segment_configuration, segment_identity
 from osu_skill_lab.infrastructure.models import AnalysisResult, BeatmapInput
@@ -59,7 +60,9 @@ async def list_snapshots(
 async def save_snapshot(
     session: AsyncSession, input_id: int, snapshot: SegmentSnapshot, total_notes: int
 ) -> bool:
-    if snapshot.status != "complete" and (snapshot.windows or snapshot.candidates):
+    if snapshot.status != "complete" and (
+        snapshot.windows or snapshot.candidates or snapshot.difficulty_shares
+    ):
         raise ValueError("Failed catalogue snapshots cannot contain rows")
     values = {field.name: getattr(snapshot, field.name) for field in fields(SegmentMetadata)}
     values["identity_sha256"] = bytes.fromhex(snapshot.identity_sha256)
@@ -101,14 +104,35 @@ async def save_snapshot(
             ],
         )
     classifier = snapshot.configuration.get("classification_version")
-    if classifier in (map_skills.VERSION, map_skills.LEGACY_VERSION):
+    if classifier in (map_skills.VERSION, map_skills.NOTE_VERSION, map_skills.LEGACY_VERSION):
         measured = map_skills.summarize(snapshot.candidates, total_notes)
+        contributions = {s.skill: s for s in snapshot.difficulty_shares}
         if classifier == map_skills.VERSION:
+            if {s.skill for s in measured} != set(contributions):
+                raise ValueError("Missing or unexpected skill difficulty contribution")
+            main = map_skills.select_leaders(
+                {key: value.difficulty_share for key, value in contributions.items()},
+                map_skills.MIN_PERCENT / 100,
+                map_skills.LEADER_GAP_PERCENT / 100,
+            )
+        elif classifier == map_skills.NOTE_VERSION:
             main = map_skills.main_skills(measured, total_notes)
         else:
             main = {s.skill for s in measured if s.coverage >= map_skills.LEGACY_THRESHOLD}
         coverage = [
-            dict(snapshot_id=snapshot_id, is_main=s.skill in main, **asdict(s)) for s in measured
+            dict(
+                snapshot_id=snapshot_id,
+                is_main=s.skill in main,
+                difficulty_share=contributions[s.skill].difficulty_share
+                if s.skill in contributions
+                else None,
+                aim_share=contributions[s.skill].aim_share if s.skill in contributions else None,
+                speed_share=contributions[s.skill].speed_share
+                if s.skill in contributions
+                else None,
+                **asdict(s),
+            )
+            for s in measured
         ]
         if coverage:
             await session.execute(insert(MapSkillCoverage), coverage)
@@ -149,10 +173,25 @@ async def current_timeline(
         .where(SegmentCandidate.snapshot_id == row.id)
         .order_by(SegmentCandidate.ordinal)
     )
+    coverage = await session.scalars(
+        select(MapSkillCoverage)
+        .where(
+            MapSkillCoverage.snapshot_id == row.id,
+            MapSkillCoverage.difficulty_share.is_not(None),
+        )
+        .order_by(MapSkillCoverage.skill)
+    )
     return SegmentSnapshot(
         **asdict(metadata(row)),
         windows=tuple(window_values(w) for w in windows),
         candidates=tuple(candidate_values(c) for c in candidates),
+        difficulty_shares=tuple(
+            SkillDifficulty(c.skill, c.difficulty_share, c.aim_share, c.speed_share)
+            for c in coverage
+            if c.difficulty_share is not None
+            and c.aim_share is not None
+            and c.speed_share is not None
+        ),
     )
 
 
@@ -161,8 +200,8 @@ async def reclassify_batch(
 ) -> tuple[int, int]:
     """Create new versioned snapshots from compatible, complete stored measurements."""
     algorithm, parser, basic_config = pipeline_identity()
-    previous_config = segment_configuration(previous_classification=True)
-    current_config = segment_configuration()
+    previous_config = segment_configuration(classification_version=map_skills.LEGACY_VERSION)
+    current_config = segment_configuration(classification_version=map_skills.NOTE_VERSION)
     current = aliased(SegmentResult)
     rows = (
         await session.execute(

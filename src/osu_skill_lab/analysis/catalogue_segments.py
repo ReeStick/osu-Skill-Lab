@@ -6,6 +6,7 @@ from typing import Literal
 
 from osu_skill_lab.analysis.gameplay_segments import GameplaySegment
 from osu_skill_lab.analysis.pattern_candidates import PatternSpan
+from osu_skill_lab.analysis.skill_difficulty import SkillDifficulty
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,3 +85,4 @@ class SegmentMetadata:
 class SegmentSnapshot(SegmentMetadata):
     windows: tuple[WindowValues, ...] = ()
     candidates: tuple[PatternSpan, ...] = ()
+    difficulty_shares: tuple[SkillDifficulty, ...] = ()

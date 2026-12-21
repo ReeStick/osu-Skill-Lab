@@ -59,6 +59,7 @@ class PatternSpan:
     median_absolute_turn_deg: float | None
     cut_target_ms: float | None = None
     cut_spacing_ratio: float | None = None
+    difficulty_share: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
