@@ -1,6 +1,6 @@
 # Каталог и объяснение тегов
 
-Runtime NoMod v14. `catalogue-segments/4`, `gameplay-pattern-candidates/6`,
+Runtime NoMod v14. `catalogue-segments/4`, `gameplay-pattern-candidates/7`,
 `map-skill-coverage/2`. Метрики и правила имеют полную configuration identity.
 Пересчёт файла создаёт новый snapshot, предыдущие результаты сохраняются.
 Переиспользуется CPU worker и закреплённая effective geometry reference.
@@ -13,6 +13,10 @@ Runtime NoMod v14. `catalogue-segments/4`, `gameplay-pattern-candidates/6`,
 уникальных нот в объединении, знаменатель — head_object_count всей карты.
 В Jumps объединяются jump, linear_jump, slider_jump. В Streams — stream,
 spaced_stream, cutstream. В Bursts — burst, spaced_burst.
+В v7 Spaced Streams сохраняют контекст родительского Stream длиной ≥10
+голов. Локальный широкий участок от пяти голов внутри него учитывается
+даже при длине самого подучастка менее десяти. Критерии spacing,
+каденции и геометрии совпадают с v6.
 В версии 2 основные семейства выбираются независимо в группах паттернов
 и сквозных навыков. Для каждого требуется покрытие ≥10% и разница с
 лидером группы ≤10 п.п. Аналогичный выбор среди дочерних подтипов

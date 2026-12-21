@@ -1,5 +1,6 @@
 import os
 from dataclasses import replace
+from itertools import accumulate
 from pathlib import Path
 
 import pytest
@@ -81,6 +82,29 @@ def test_relative_cut_between_tight_notes() -> None:
         if expected:
             assert cuts[0].note_count == 6
             assert cuts[0].cut_target_ms == 1261
+
+
+def test_spaced_stream_subsection_inherits_long_stream_context() -> None:
+    xs = list(accumulate([18, *([15] * 4), *([85] * 4), *([15] * 5)]))
+    data, objects, engine = circle_input([(x, 120, 1000 + i * 80) for i, x in enumerate(xs)])
+    beatmap = parse_osu(data)
+    report = synthetic(data, objects, engine)
+    legacy = measure_skill_patterns(beatmap, report)
+    assert not any(span.candidate == "spaced_stream" for span in legacy.spans)
+    spans = catalogue_patterns(beatmap, report).spans
+    assert {(s.start_index, s.end_index) for s in spans if s.candidate == "stream"} == {(0, 13)}
+    assert {(s.start_index, s.end_index) for s in spans if s.candidate == "spaced_stream"} == {
+        (3, 9)
+    }
+    assert not any("burst" in s.candidate for s in spans)
+    assert next(s for s in summarize(spans, 14) if s.skill == "spaced_stream").covered_notes == 7
+
+
+def test_spaced_burst_without_long_parent_stays_burst() -> None:
+    data, objects, engine = circle_input([(30 + i * 85, 140, 1000 + i * 80) for i in range(5)])
+    spans = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine)).spans
+    assert {s.candidate for s in spans} == {"burst", "spaced_burst"}
+    assert all(s.note_count == 5 for s in spans)
 
 
 @pytest.mark.parametrize(

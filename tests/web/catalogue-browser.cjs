@@ -20,7 +20,7 @@ const secondary = {skill:"stream",covered_notes:5,coverage:.5,sections:1,longest
   group:"pattern",parent:null,is_main:false};
 const row = {analysis_id:1,title:"Axis",artist:"QA",creator:"QA",difficulty_name:"Test",
   beatmap_id:123,sr:5.2,ar:9,od:8,current:true,tags:[skill]};
-const configuration = {pattern_version:"gameplay-pattern-candidates/6",classification_version:"map-skill-coverage/2",
+const configuration = {pattern_version:"gameplay-pattern-candidates/7",classification_version:"map-skill-coverage/2",
   tag_threshold:.1,leader_gap:.1,pattern_rule:{base:{long_step_radii:5,jump_min_long_fraction:.75,jump_min_rate:5,jump_min_median_turn_deg:60}},
   skill_rule:{cut_min_rise_radii:1.25},
   jump_rule:{min_spacing_radii:3.5,min_velocity_radii_per_second:12,min_rate:3,min_wide_fraction:.75,min_median_turn_deg:60}};
@@ -30,7 +30,7 @@ const card = {analysis:{id:1,beatmap:{...row,sha256:sha,sources:[{requested_beat
   difficulty:{approach_rate:9,overall_difficulty:8,circle_size:4},features:{head_object_count:10,red_bpm_min:120,red_bpm_max:120,object_start_span_ms:2043},
   difficulty_snapshots:[{status:"complete",configuration:{provider:"rosu-pp-py"},values:{star_rating:5.2}}]},
   current_identity:sha,versions:[version,{snapshot:{...version.snapshot,identity_sha256:"a".repeat(64),
-    configuration:{...configuration,classification_version:"map-skill-coverage/1",tag_threshold:.2,leader_gap:null}},
+    configuration:{...configuration,pattern_version:"gameplay-pattern-candidates/6",classification_version:"map-skill-coverage/1",tag_threshold:.2,leader_gap:null}},
     skills:[skill,{...secondary,is_main:true}],legacy_coverage:{}},
     {snapshot:{...version.snapshot,identity_sha256:"f".repeat(64),configuration:{pattern_version:"gameplay-pattern-candidates/3"}},skills:[],legacy_coverage:{jump:.1}}]};
 function json(res,value){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(value));}
@@ -80,6 +80,7 @@ async function main(){
     if(!live){
       await page.locator("#comparison > summary").click();
       await page.getByText("Главные навыки отстают от лидера своей группы максимум на 10 п.п.").waitFor();
+      await page.getByText("Spaced Streams: широкие участки от пяти нот учитываются внутри длинных стримов.").waitFor();
       assert.equal(await page.locator("#version-result tr").filter({hasText:"Streams"}).getByText("Убран").count(),1);
       await page.selectOption("#version","f".repeat(64));
       await page.getByText("Прежняя версия не присваивала основные теги.",{exact:false}).waitFor();

@@ -80,7 +80,7 @@ def full_pipeline_identity(
 
         config["segments"] = segment_configuration(legacy)
     return (
-        ("basic-difficulty-segments/1" if legacy else "basic-difficulty-segments/6")
+        ("basic-difficulty-segments/1" if legacy else "basic-difficulty-segments/7")
         if include_segments
         else "basic-and-difficulty/1",
         PARSER_VERSION,

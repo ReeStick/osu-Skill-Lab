@@ -20,7 +20,7 @@ from osu_skill_lab.analysis.pattern_candidates import (
 from osu_skill_lab.analysis.patterns import ANCHOR_TOLERANCE
 
 VERSION = "gameplay-pattern-candidates/3"
-CATALOGUE_VERSION = "gameplay-pattern-candidates/6"
+CATALOGUE_VERSION = "gameplay-pattern-candidates/7"
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +50,7 @@ JUMP_RULE = JumpRule()
 
 def catalogue_patterns(beatmap: ParsedBeatmap, report: GameplayReport) -> PatternReport:
     """Five-note patterns, including slower wide snap aim sequences."""
-    baseline = measure_skill_patterns(beatmap, report)
+    baseline = measure_skill_patterns(beatmap, report, spaced_subsections=True)
     spans = [s for s in baseline.spans if s.candidate not in {"jump", "linear_jump"}]
     cuts = {s.cut_target_ms for s in spans if s.candidate == "cutstream"}
     for run in tapping_runs(report):
@@ -179,8 +179,10 @@ def _spacing_changes(report: GameplayReport, run: Sequence[Transition]) -> Itera
             )
 
 
-def measure_skill_patterns(beatmap: ParsedBeatmap, report: GameplayReport) -> PatternReport:
-    baseline = measure_pattern_candidates(beatmap, report)
+def measure_skill_patterns(
+    beatmap: ParsedBeatmap, report: GameplayReport, *, spaced_subsections: bool = False
+) -> PatternReport:
+    baseline = measure_pattern_candidates(beatmap, report, spaced_subsections=spaced_subsections)
     spans = [
         s for s in baseline.spans if s.candidate not in {"burst", "spaced_burst", "linear_jump"}
     ]

@@ -232,7 +232,9 @@ def _cuts(report: GameplayReport, rows: Sequence[Transition]) -> Iterator[Patter
         )
 
 
-def measure_pattern_candidates(beatmap: ParsedBeatmap, report: GameplayReport) -> PatternReport:
+def measure_pattern_candidates(
+    beatmap: ParsedBeatmap, report: GameplayReport, *, spaced_subsections: bool = False
+) -> PatternReport:
     if (
         beatmap.source_sha256 != report.source_sha256
         or beatmap.parser_version != report.parser_version
@@ -246,12 +248,18 @@ def measure_pattern_candidates(beatmap: ParsedBeatmap, report: GameplayReport) -
         rows = report.transitions[positions[id(run[0])] : positions[id(run[-1])]]
         covered += len(rows)
         labels = [_circle_labels(rows[i : i + steps]) for i in range(len(rows) - steps + 1)]
+        # A spaced window can be shorter than its containing stream. Record
+        # the window starts belonging to already-qualified long streams.
+        stream_windows: set[int] = set()
         for label in ("jump", "stream", "spaced_stream"):
             for first, last in _ranges([label in group for group in labels], steps):
+                long_enough = last - first + 1 >= RULE.base.min_stream_notes
                 if label == "jump":
                     kind: Kind = "jump"
-                elif last - first + 1 >= RULE.base.min_stream_notes:
+                elif long_enough or (label == "spaced_stream" and first in stream_windows):
                     kind = "stream" if label == "stream" else "spaced_stream"
+                    if spaced_subsections and label == "stream":
+                        stream_windows.update(range(first, last - steps + 1))
                 else:
                     kind = "burst" if label == "stream" else "spaced_burst"
                 spans.append(_span(report, rows[first:last], kind))

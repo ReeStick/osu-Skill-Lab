@@ -77,13 +77,14 @@ function criteria(kind, config) {
   const r = config.skill_rule || {};
   const p = config.pattern_rule || {};
   const j = config.jump_rule;
+  const revision = patternRevision(config);
   return ({
     jump: "Широкие переходы ≥ " + (j?.min_spacing_radii ?? b.long_step_radii) + " радиусов, не менее " + percent(j?.min_wide_fraction ?? b.jump_min_long_fraction) + " в окне; темп ≥ " + (j?.min_rate ?? b.jump_min_rate) + "/с, медианный поворот ≥ " + (j?.min_median_turn_deg ?? b.jump_min_median_turn_deg) + "°. " + (j ? "Скорость широкого перехода ≥ " + j.min_velocity_radii_per_second + " радиусов/с. " : "") + "Также подходят Linear и Slider Jumps.",
     linear_jump: "Регулярные переходы ≥ " + (j?.min_spacing_radii ?? r.linear_min_spacing) + " радиусов со скоростью ≥ " + (j?.min_velocity_radii_per_second ?? r.linear_min_velocity) + " радиусов/с. Отклонение от оси ≤ " + r.axis_tolerance_deg + "°." + (j ? " Темп ≥ " + j.min_rate + "/с." : ""),
     slider_jump: "Смежная цепочка переходов со слайдером. Расстояние от хвоста ≥ " + b.long_step_radii + " радиусов, интервал после хвоста ≤ " + (1000/b.jump_min_rate) + " мс.",
     stream: "Регулярное течение ≥ " + b.min_stream_notes + " нот, темп ≥ " + b.stream_min_rate + "/с, доля длинных переходов ≤ " + percent(b.stream_max_long_fraction) + ". Учитываются повороты и плавные дуги, а также подтипы.",
-    spaced_stream: "Стрим с ≥ " + percent(b.spaced_min_separated_fraction) + " переходов от " + b.separated_radii + " радиусов.",
-    cutstream: "Резкое увеличение расстояния в регулярной серии. Отношение расстояний ≥ " + r.cut_min_jump_ratio + " при увеличении на ≥ " + r.cut_min_rise_radii + " радиуса; либо одиночный пик ≥ " + p.cut_spacing_ratio + " соседних расстояний " + (config.pattern_version?.endsWith("/6") ? "при увеличении на ≥ " + r.cut_min_rise_radii + " радиуса." : "."),
+    spaced_stream: (revision >= 7 ? "Участок от 5 нот внутри стрима от " + b.min_stream_notes + " нот, с ≥ " : "Стрим с ≥ ") + percent(b.spaced_min_separated_fraction) + " переходов от " + b.separated_radii + " радиусов.",
+    cutstream: "Резкое увеличение расстояния в регулярной серии. Отношение расстояний ≥ " + r.cut_min_jump_ratio + " при увеличении на ≥ " + r.cut_min_rise_radii + " радиуса; либо одиночный пик ≥ " + p.cut_spacing_ratio + " соседних расстояний " + (revision >= 6 ? "при увеличении на ≥ " + r.cut_min_rise_radii + " радиуса." : "."),
     burst: "Регулярная группа 5–9 нот, темп ≥ " + b.stream_min_rate + "/с, доля длинных переходов ≤ " + percent(b.stream_max_long_fraction) + ".",
     spaced_burst: "Бёрст с ≥ " + percent(b.spaced_min_separated_fraction) + " переходов от " + b.separated_radii + " радиусов."
   })[kind];
@@ -162,6 +163,9 @@ function versionName(v) {
   const c = v.snapshot.configuration;
   return [c.pattern_version, c.classification_version || c.ranking_version].filter(Boolean).join(" · ");
 }
+function patternRevision(config) {
+  return Number(config?.pattern_version?.split("/").at(-1) || 0);
+}
 function renderComparison(current) {
   const previous = selected.versions.find(v => v.snapshot.identity_sha256 === $("version").value);
   if (!previous) return;
@@ -187,9 +191,11 @@ function renderComparison(current) {
     node.append(el("p","Порог тега " + percent(oldThreshold) + " → " + percent(newThreshold),"muted"));
   if (after?.leader_gap != null && before.leader_gap !== after.leader_gap)
     node.append(el("p","Главные навыки отстают от лидера своей группы максимум на " + number(after.leader_gap * 100) + " п.п.","muted"));
-  if (after?.pattern_version?.endsWith("/6") && before.pattern_version !== after.pattern_version)
+  if (patternRevision(after) >= 6 && patternRevision(before) < 6)
     node.append(el("p","Cutstreams: одиночный резкий скачок spacing теперь учитывается также при относительном увеличении на " +
       after.skill_rule.cut_min_rise_radii + " радиуса и достаточном контрасте с соседними переходами.","muted"));
+  if (patternRevision(after) >= 7 && patternRevision(before) < 7)
+    node.append(el("p","Spaced Streams: широкие участки от пяти нот учитываются внутри длинных стримов.","muted"));
   const table = el("table");
   const head = el("tr");
   for (const title of ["Навык","Было","Сейчас","Изменение"]) head.append(el("th",title));
