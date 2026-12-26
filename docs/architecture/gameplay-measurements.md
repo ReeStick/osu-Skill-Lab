@@ -1,138 +1,105 @@
-# Локальные измерения игрового движения и ритма
+# Effective geometry и локальный контекст
 
-Status: offline research implementation
-Date: 2026-12-20
+`analysis/gameplay.py`, `gameplay_segments.py`, `visual_context.py`;
+`infrastructure/reference_geometry.py`. NuGet ppy.osu.Game.Rulesets.Osu
+2025.1013.0, upstream 28c846b4d9366484792e27f4729cd1afa2cdeb66.
+Версии gameplay-transitions/2, gameplay-segments/2, visual-head-context/2;
+reference schemas official-gameplay/2 и official-visual/2.
+Reference строит official playable beatmap, проверяются SHA-256, parser,
+schema/package/upstream, типы/порядок объектов, mods/rate. Raw geometry
+reader и effective gameplay разделены. v2 поддерживает совместимые
+EZ/HR/HD/DT/HT и clock rate с точностью .01, каталог использует NoMod 1×.
+Indices/start/end — file time, интервалы, duration, preempt/gap/time load —
+игровые мс (деление на rate).
 
-Расширение 2026-12-20: `gameplay-transitions/2` и `official-gameplay/2`
-поддерживают совместимые EZ/HR/HD/DT/HT и постоянный clock rate. Поля
-start/end и object indices остаются в системе файла, onset/tail gap,
-span duration и lazy travel time выражены в игровых мс. Reference
-подтверждает mods/rate, геометрия применяется через официальный playable
-beatmap. [Описание v2](local-segments.md).
+## Transition и traversal
 
-## Назначение
-
-`inspect-gameplay` выдаёт типизированные измерения для переходов между
-соседними объектами и прохождения слайдеров osu!standard. Контракт
-`gameplay-transitions/1` использует NoMod, скорость 1×, v14, закреплённый
-official NuGet 2025.1013.0 и upstream
-`28c846b4d9366484792e27f4729cd1afa2cdeb66`.
-Собственные измерения и значения difficulty preprocessing имеют разные
-единицы и поля. Порядок объектов и фактические времена сверяются с
-аналитическим reader, SHA-256 и версия вычислителя — с ответом reference.
-Reader и база данных сохраняют прежние контракты.
-
-В рамках решения владельца от 2026-12-20 сначала расширяем базис измерений,
-включая ритмический контекст и слайдеры. Пороги для разделения джампов и
-стримов остаются предметом будущего исследования. Уже реализованный
-`inspect-circle-windows` служит воспроизводимым baseline.
-
-## Переходы
-
-В каждом `Transition` есть индекс целевого объекта (от нуля), типы
-предыдущего и целевого объектов и времена их начала. Индекс целевого
-объекта 1 соответствует первому переходу карты.
-
-| Поле | Определение |
+| Поле | Смысл |
 | --- | --- |
-| `onset_interval_ms` | Время начала цели минус время начала предыдущего объекта |
-| `interval_ratio_to_previous` | Текущий onset interval, делённый на предыдущий |
-| `tail_gap_ms` | Время начала цели минус фактическое время окончания предыдущего объекта. Отрицательное значение означает перекрытие по времени |
-| `head_spacing_radii` | Расстояние между effective stacked heads, делённое на радиус целевого объекта |
-| `tail_spacing_radii` | Расстояние от effective stacked end предыдущего объекта до head цели, делённое на радиус цели |
-| `tail_velocity_radii_per_second` | Геометрический шаг от хвоста к голове, делённый на положительный tail gap в секундах |
-| `circle_spacing_ratio_to_previous` | Текущий нормализованный шаг, делённый на предыдущий для трёх последовательных кругов с положительными интервалами |
-| `signed_circle_turn_deg` | Поворот между двумя векторами движения в тройке таких кругов, `atan2(cross, dot)` в градусах |
+| target_index | Индекс следующего объекта (первый переход → 1) |
+| onset_interval_ms | Разность начал целей |
+| interval_ratio_to_previous | Отношение двух положительных onset intervals |
+| tail_gap_ms | Onset цели минус effective end предыдущего (отрицательный = overlap) |
+| head_spacing_radii | Effective stacked head/head distance / target radius |
+| tail_spacing_radii | Effective previous end/head distance / target radius |
+| tail_velocity_radii_per_second | Tail spacing / positive tail gap в секундах |
+| circle_spacing_ratio_to_previous | Отношение соседних spacing в тройке circles с положительными интервалами |
+| signed_circle_turn_deg | atan2(cross,dot), 0° прямо, +180° точный разворот, положительный знак clockwise |
 
-Отношение интервалов вычисляется при двух положительных интервалах
-между кругами или слайдерами. Спиннер или одновременные начала разрывают
-контекст отношения. При смене красного BPM без изменения времен объектов
-отношения сохраняются. Значения около 0,5, 2/3, 1, 1,5, 2 и прочие
-остаются числовыми измерениями, включая переходы между произвольными
-ритмами. Спиннеры имеют onset interval и tail gap, а координатные признаки
-для соседних с ними переходов отсутствуют.
+Spinner и неположительный dt разрывают контекст отношения/углов. Spinner
+имеет time признаки, координатные признаки отсутствуют. Нулевой знаменатель
+или вектор → null; нулевой текущий шаг при положительном предыдущем → 0.
+Скорость geometric spacing не моделирует реальную траекторию курсора.
 
-При нулевом предыдущем шаге отношение расстояний отсутствует. Нулевой
-текущий шаг при положительном предыдущем даёт отношение 0. Для угла нужны
-два ненулевых вектора. Поворот 0° соответствует прямому продолжению,
-180° — развороту, знак определяется системой координат игрового поля
-(y направлена вниз, положительный знак соответствует повороту по часовой
-стрелке). Точный разворот записывается как +180° по соглашению и не имеет
-определённого направления вращения. Знак поворотов меняется при отражении
-геометрии. Геометрическая скорость из таблицы описывает путь между
-центрами при использовании всего tail gap, реальные движения курсора
-игрока потребовали бы replay. При tail gap ≤0 эта скорость отсутствует.
+`SliderTraversal`: official stacked end, span count, span duration,
+Slider.Path.Distance / slider radius, полный body distance (× spans),
+speed при положительной duration. Чётное число spans возвращает к head.
+SV влияет на время, repeats на полную длину и end. Body travel и lazy cursor
+travel различны.
 
-## Слайдеры
+`EngineMovement` из protected CreateDifficultyHitObjects:
+adjusted_delta_time_ms (floor 25 ms), lazy/minimum_jump_distance_r50,
+minimum_jump_time_ms, angle_rad (π прямо, 0 разворот), lazy_travel_distance_r50,
+lazy_travel_time_ms, travel_distance_r50, travel_time_ms. r50/50 = радиусы.
+Первый объект без difficulty hit object; первый исходящий слайдер имеет
+geometry, lazy context может отсутствовать, engine использует head.
+Engine minimum jump time и tail gap не совпадают по смыслу.
+[Movement](https://github.com/ppy/osu/blob/28c846b4d9366484792e27f4729cd1afa2cdeb66/osu.Game.Rulesets.Osu/Difficulty/Preprocessing/OsuDifficultyHitObject.cs).
 
-Reference выдаёт официальные effective end time и position, span count,
-span duration и длину скорректированного пути `Slider.Path.Distance`.
-Проверяем количество spans, duration и соответствие объектов. Один span
-означает одно прохождение пути. Чётное число spans возвращает тело
-слайдера к начальной позиции; отсюда различие head/head и tail/head.
+Распределения count/min/p10/median/p90/max, quantiles inclusive. При
+count=1 все квантили равны, count=0 — null. Отчёт включает неположительные
+интервалы/overlap, типы переходов, provenance.
 
-`SliderTraversal` содержит start/end, число spans, span duration,
-длину пути в радиусах слайдера, сумму длин всех проходов и среднюю скорость
-движения тела слайдера вдоль пути. Скорость определяется при положительной
-duration. Изменение SV меняет время прохождения, а число spans — суммарную
-длину пути и конечную позицию. Путь тела слайдера отличается от оптимального
-пути курсора, поэтому последний представлен отдельными полями engine.
+## Окна и нагрузка
 
-## Значения официального preprocessing
+`gameplay_segments` uses half-open [start_ms,end_ms) file-time; default
+первый onset…floor(max(effective_end_ms))+1, empty map — no windows.
+Window/step ≥1 ms, ≤10 000 offline windows; last clipped и partial_window.
+Окна без голов сохраняются; duration_gameplay_ms учитывает rate.
+Переход включён, если обе головы внутри. Первый переход не наследует
+ratio/angle снаружи. Если предыдущий slider заканчивается за окном,
+tail spacing/gap/velocity/minimum jump не включаются в локальные
+распределения, onset/head spacing и overlap count остаются.
+Traversal целиком включается при start inside/end≤right boundary.
+Reference engine measurements всё равно рассчитаны на полной карте.
 
-Reference использует `GetPlayableBeatmap` и открывает protected
-`OsuDifficultyCalculator.CreateDifficultyHitObjects` через подкласс.
-Значения engine получены при 1×. Версия ответа с дополнительными полями
-`official-gameplay/1` проверяется отдельно от версии калькулятора.
-Расстояния с суффиксом `r50` нормализованы к радиусу 50 по upstream,
-то есть расстояние 100 в этой системе соответствует двум радиусам.
+- target_onsets_per_second = heads / duration (s); intervals_relative_to_median
+  = positive dt / local median; sums head/tail normalized distances и
+  complete_slider_distance_sum_radii.
+- slider_occupied_ms, spinner_occupied_ms и occupied_ms — объединения
+  интервалов с обрезкой по окну, включая объекты, начатые раньше.
+  object_free_gaps_ms — положительные промежутки между ними и point heads,
+  включая края окна. Перекрытия считаются один раз в occupied_ms.
+- Load state: импульсы 1 на onset головы и tail spacing при positive gap;
+  decay 2^(-elapsed/half-life), default 1000 gameplay ms. Учитывается вся
+  предыдущая карта. State перед границей исключает events точно на ней;
+  peak включает state на входе и события внутри окна. Это оценка нагрузки
+  по расписанию, не физический отдых игрока.
 
-- `adjusted_delta_time_ms` — интервал с нижней границей 25 мс по этой ревизии.
-- `lazy_jump_distance_r50`, `minimum_jump_distance_r50` и
-  `minimum_jump_time_ms` — модель перемещения между целями. При переходе
-  от слайдера она учитывает lazy travel и допустимую область следования.
-- `angle_rad` — угол upstream, у прямого движения кругов π,
-  у разворота 0. Смысл и наличие поля определяет official preprocessor.
-- `lazy_travel_distance_r50`, `lazy_travel_time_ms` — моделирование
-  экономного прохождения слайдера. `travel_distance_r50` и
-  `travel_time_ms` — производные величины difficulty, включая вес повторов
-  и ограничение времени. В slider row они названы `engine_travel_*`.
+## Визуальный контекст
 
-Первый объект карты не имеет собственного difficulty hit object в
-выбранной ревизии. Если он является слайдером, геометрическое прохождение
-доступно полностью, а его lazy travel поля отсутствуют. Первый исходящий
-переход engine использует head предыдущего объекта. Начиная со следующих
-слайдеров действуют условия upstream lazy travel. Поэтому действительный
-tail gap и minimum jump time различаются даже при точном соответствии
-объектов. Измерения геометрии и difficulty сохраняют собственный смысл.
-[Создание difficulty objects](https://github.com/ppy/osu/blob/28c846b4d9366484792e27f4729cd1afa2cdeb66/osu.Game.Rulesets.Osu/Difficulty/OsuDifficultyCalculator.cs),
-[расчёт movement](https://github.com/ppy/osu/blob/28c846b4d9366484792e27f4729cd1afa2cdeb66/osu.Game.Rulesets.Osu/Difficulty/Preprocessing/OsuDifficultyHitObject.cs).
+`HeadContext` из effective TimePreempt/TimeFadeIn, stack height, positions,
+radius. Момент наблюдения = scheduled onset. Другие головы с onset ≥ момента
+и положительной opacity; simultaneous симметрично. NoMod opacity =
+clamp((t-(onset-preempt))/fade_in,0,1) при t≤onset, HD upstream fade-out.
+Visible future heads могут лежать за границей окна. Поля visible/fully_visible
+other heads, opacity sum, simultaneous, overlap/coincident counts,
+overlapping_opacity_sum, maximum_individual_overlap_fraction (max pair area
+/ disk area, касание 0), nearest_visible_spacing_radii (target disk radius),
+nearest_overlapping_onset_delta_ms, effective stack/preempt/fade.
+Нет соседей: counts/area=0, nearest=null. v2 дополнительно пересечение диска
+с full slider trace (official GetPathToProgress) и effective tail disk
+в scheduled области preempt…slider end, active trace count. HD trace остаётся
+номинальным полным путём. Skin/render effects, replay и настоящий reading
+отдельны. До 5 млн pair checks; превышение — ошибка, не частичный отчёт.
+[OpacityAt](https://github.com/ppy/osu/blob/28c846b4d9366484792e27f4729cd1afa2cdeb66/osu.Game.Rulesets.Osu/Difficulty/Preprocessing/OsuDifficultyHitObject.cs).
 
-## Покрытие и использование
+```powershell
+uv run --locked osu-skill-lab inspect-gameplay example.osu --reference-dll $dll --summary-only
+uv run --locked osu-skill-lab inspect-segments example.osu --reference-dll $dll --window-ms 2000 --include-visual
+uv run --locked osu-skill-lab inspect-segments example.osu --reference-dll $dll --range-ms 66309 68309 --include-visual
+uv run --locked osu-skill-lab inspect-visual example.osu --reference-dll $dll --summary-only
+```
 
-Отчёт указывает версии, источник, mods/rate, счётчики по типам переходов,
-неположительные onset intervals и перекрытия целей. Каждое распределение
-имеет count, минимум, p10, медиану, p90 и максимум. P10/p90 вычисляются
-линейной интерполяцией между соседними отсортированными значениями,
-с включением крайних точек
-(`statistics.quantiles(..., method="inclusive")`). Для единственного
-значения все квантили совпадают, для пустого count=0 и остальные поля null.
-
-Полный JSONL содержит последовательность переходов и слайдеров с
-таймкодами, пригодную для локального измерения вариации spacing, rhythm
-change и signed turns. Режим `--summary-only` возвращает map-level
-распределения и provenance. При построении будущих сегментов все критерии
-должны проверяться на одном участке. Значения отношений и углов у границ
-сегмента требуют явного контракта контекста.
-
-Этот контракт теперь реализован в
-[локальных агрегатах и visual context](local-segments.md). `inspect-segments`
-использует поддержку переходов внутри области, отбрасывает предшествующий
-контекст на границе и учитывает обрезанную занятость объектов.
-
-Обе формы отчёта исследовательские, вычисляются вне API и не сохраняют
-исходники в сервис. Массивы координат живут во время расчёта reference и
-Python. Перед интеграцией в backend определить runtime provider, версии,
-ограниченный набор scalar/segment outputs и coverage для поиска. Mods/rate,
-reading, локальные strains и PP остаются последующими срезами.
-историческом отчёте (Git 061cb07).
+[Сборка reference](../../tests/reference/README.md).
+[Runtime subset, теги и доля сложности](catalogue-segments.md).

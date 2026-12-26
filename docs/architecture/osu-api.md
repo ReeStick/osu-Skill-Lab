@@ -1,150 +1,73 @@
-# osu! API: metadata и сверка checksum
+# Импорт и provenance
 
-Реализован первый сценарий M1a: локальная `.osu` уже загружена и проанализирована;
-`POST /analyses/{analysis_id}/verify-osu` получает metadata из osu! API v2 и
-сопоставляет её с точными байтами ранее обработанного входа через MD5 checksum.
-Исходник повторно не требуется: его digest сохранён в `beatmap_inputs`.
-Это проверка identity/metadata, не новый difficulty/pp calculation.
+`POST /analyses` принимает raw .osu (v14 standard), 4 MiB максимум.
+Хеши точных bytes сохраняются до освобождения входа. У ID из файла статус claim.
+Для каталога нужен official checksum match или отдельный mirror source.
+[Хранение](database.md), [batch import](batch-processing.md).
 
-## Конфигурация и использование
+## Official checksum
 
-Зарегистрируйте OAuth application в
-[настройках osu!](https://osu.ppy.sh/home/account/edit#oauth).
-Для client credentials callback URL не нужен. Настройте локально оба значения:
+`POST /analyses/{analysis_id}/verify-osu` использует сохранённый MD5;
+повторный исходник не нужен. OAuth client_credentials/public, ID и secret
+задаются вместе через OSU_LAB_OSU_CLIENT_ID и OSU_LAB_OSU_CLIENT_SECRET
+(.env, секреты не выводить). Timeout 10 s, TTL 3600 s. Настройка OAuth:
+[osu! account](https://osu.ppy.sh/home/account/edit#oauth).
+GET/list использует сохранённые metadata без сети; explicit refresh после TTL.
 
-```dotenv
-OSU_LAB_OSU_CLIENT_ID=<your-client-id>
-OSU_LAB_OSU_CLIENT_SECRET=<your-client-secret>
-OSU_LAB_OSU_TIMEOUT_SECONDS=10
-OSU_LAB_OSU_CACHE_TTL_SECONDS=3600
-```
+Lookup передаёт только checksum, без filename/claimed ID fallback. Проверка
+положительных IDs, nested set ID, standard, bounded strings, aware timestamp,
+точного MD5. Token только RAM; 401 обновляет token и повторяет GET один раз,
+повторный 401/403 — cooldown. Успех 200 с прежним analysis, `identity_status=
+checksum_match`, `osu` metadata и claimed_ids_match (true/false/null).
+fetched_at и last_updated — разные времена; refresh error сохраняет прежний
+cache. MD5 match относится к наблюдению, SHA-256 идентифицирует exact bytes.
+File metadata/claims не переписываются; set_creator и difficulty creator
+различаются. API response/schema version сохраняются; внешние SR/PP не
+подменяют локальные snapshots.
 
-ID и secret опциональны вместе; пустые значения из Compose отключают интеграцию.
-Одно заполненное значение без второго отклоняется при старте. Secret не нужно
-передавать в chat, URL или HTTP body нашего endpoint. Он читается сервером из
-окружения/`.env`; Compose передаёт его контейнеру. После изменения `.env`
-пересоздайте API через `docker compose up -d --wait api`.
-Не публикуйте вывод `docker compose config`/inspect с реальными credentials.
+Cache success в БД на TTL (60–86400 s), LRU 256 checksum (issues 60 s).
+Два незавершённых verify на процесс, сериализация HTTP 1.05 s, включая OAuth.
+429 cooldown Retry-After seconds/date, min 60 s, max 7 суток, default 60 s.
+Нет немедленного retry 5xx/timeout и распределённого official limiter.
+Фиксированный host, redirects off, proxy env off; decoded response cap OAuth
+16 KiB, metadata 512 KiB. Health не обращается к upstream.
 
-```powershell
-Invoke-RestMethod -Method Post http://localhost:8000/analyses/1/verify-osu
-Invoke-RestMethod http://localhost:8000/analyses/1
-```
+Ошибки: 404 analysis_not_found/osu_not_found, 409 checksum mismatch/unavailable,
+422 unsupported ruleset, 429 busy/rate_limited, 502 bad_response/unavailable,
+503 not_configured/auth_failed/storage_unavailable, 504 timeout.
+В error не включать upstream body, токены или exception messages.
 
-Используйте ID существующего анализа. Endpoint принимает только ID, без файла
-и пользовательских OAuth credentials. Raw upload продолжает работать независимо
-от внешней API-конфигурации. Health не проверяет osu! и не получает OAuth token.
+## Hinamizawa
 
-## Поток и контракт
+`POST /imports/hinamizawa/{beatmap_id}?expected_sha256=...` — synchronous
+201 новый versioned analysis / 200 reused. Опциональный pin 64 lowercase hex.
+Metadata batch 1–100 IDs, dedup; response partitions results/missing/unresolved
+должны точно покрывать запрос. Unresolved retryable, missing — 404.
+Отдельный raw GET. Требуется mode osu, metadata MD5; свежий official MD5
+при наличии сверяется до download. Без нового official запроса и без
+automatic official→mirror fallback. Raw MD5 совпадает с metadata, SHA-256
+с pin, parsed file IDs при наличии — с запросом/metadata. UTF-8/BOM standard
+v14, HTTP 200 с JSON/empty body отклоняется.
 
-```mermaid
-flowchart LR
-    Request[POST verify-osu] --> Stored[Read analysis and input checksum]
-    Stored --> Cache{Fresh persisted match?}
-    Cache -->|yes| Result[Return analysis with API metadata]
-    Cache -->|no| Lookup[OAuth public token and checksum lookup]
-    Lookup --> Check{Exact MD5 match?}
-    Check -->|yes| Save[Transaction: selected metadata]
-    Save --> Result
-    Check -->|no| Error[409, input and results retained]
-```
+Source observation содержит provider, requested ID, metadata set ID/checksum,
+adapter/schema versions, last_updated/fetched_at/file_fetched_at и nullable
+source layers/freshness/ETag. Receipt и analysis сохраняются одной
+транзакцией. Mirror source не даёт official checksum_match; bytes в RAM.
+Preview исходника сверяет SHA-256 прежней редакции перед использованием.
+Официальный API и зеркало — разные источники.
 
-OAuth использует `client_credentials`, scope `public`; token и срок действия
-живут только в памяти. При 401 token обновляется и GET повторяется один раз.
-После повторного 401/403 включается cooldown без циклических попыток.
+Timeout 20 s (≤30), metadata TTL 600 s (60–86400), metadata cap 2 MiB.
+Host фиксирован, redirects off, User-Agent osu-skill-lab/0.1.0; official
+credentials/cookies не передаются. Metadata cache 256 IDs (issues 60 s),
+raw per-ID pacing 60 s, cached result без bytes. 429/503/transport → cooldown
+с Retry-After seconds/date; общий PostgreSQL budget 1.05 s для реальных HTTP.
+API admission один активный и один ожидающий, прочие 429. Worker capacity
+и retry — в [batch contract](batch-processing.md). Синхронный import не
+создаёт durable job. Error detail code/message/retryable: 404 missing,
+409 checksum mismatch, 422 unsupported input, 429 busy/cooldown,
+502 invalid response, 503 unavailable/unresolved, 504 timeout.
 
-Lookup передаёт только `checksum`. Filename и заявленные IDs не передаются:
-они не должны приводить к fallback-поиску иной редакции. Ответ валидируется:
-положительные IDs, совпадение nested set ID, osu!standard, строки ограниченной
-длины без NUL, timezone-aware timestamp и валидный MD5, если он присутствует.
-Отсутствующий checksum разрешён upstream контрактом, но не подтверждает связь.
-
-Успех — HTTP 200 с тем же анализом и дополнительными полями `beatmap`:
-
-- `identity_status="checksum_match"` и `osu` с API IDs, checksum, title/artist,
-  `set_creator`, creator ID, difficulty name, status и временными полями;
-- `claimed_ids_match`: `true`, если все присутствующие file claims совпали,
-  `false` при конфликте, `null` при отсутствии claimed IDs;
-- `osu.fetched_at` — когда получен ответ; `last_updated` — время карты из API;
-  `api_response_version` и `metadata_schema_version` описывают HTTP/DTO контракт.
-
-Исходные title/creator и claimed IDs не перезаписываются. `set_creator` относится
-к набору, а `creator_id` взят из `user_id` карты; они не объявляются одним автором.
-Features, algorithm/parser versions, created_at и идентичность результата сохраняются.
-GET и список анализов возвращают сохранённую metadata без сетевых обращений.
-
-`checksum_match` означает наблюдавшееся совпадение MD5 с API на `fetched_at`.
-Это не криптографическое доказательство и не обещание текущей редакции сайта:
-SHA-256 остаётся локальной идентичностью точных байтов. После TTL старое наблюдение
-видно в GET, но явная повторная verify обращается к API. При ошибке refresh
-сохранённая metadata не удаляется и не выдаётся за свежую проверку.
-
-## Хранение и ограничения запросов
-
-`osu_beatmap_matches` — одна строка на `input_id` с FK к `beatmap_inputs`.
-Сохраняется только выбранная scalar metadata и 16-байтовый checksum, без полного
-API JSON, media, failtimes, difficulty rating или pp. Это обновляемый metadata cache,
-не история количественных расчётов из ADR-0004. Более старое `fetched_at` не может
-перезаписать новую запись при конкурентном сохранении.
-
-Успешная проверка кешируется в PostgreSQL на заданный TTL, от 60 s до суток;
-по умолчанию 1 h. Она переиспользуется после перезапуска API. Адаптер также имеет
-LRU-cache максимум на 256 checksum: успех на TTL, ошибки/прерванные запросы на 60 s.
-Негативный cache не переживает перезапуск. Cache не содержит исключений с traceback,
-сырых ответов или access tokens. Новое наблюдение требует доступного внешнего API.
-
-На экземпляр API разрешены два незавершённых verify; прочие получают 429.
-HTTP-запросы адаптера сериализованы с интервалом 1.05 s, включая OAuth, без burst.
-429 upstream блокирует новые обращения; `Retry-After` поддерживает seconds/HTTP date,
-минимум 60 s, верхний защитный предел 7 суток. Default при неверном header — 60 s.
-Немедленного retry 5xx/timeout нет; повтор того же checksum ограничен cache.
-
-Это лимиты одного процесса API, а не распределённый limiter на общий client ID.
-Перед запуском нескольких экземпляров нужен общий координатор/бюджет запросов;
-M2 пока не реализован. Redirects не выполняются; host фиксирован, произвольный
-URL пользователя не принимается. HTTPX не использует proxy-переменные окружения.
-Есть общий timeout одного HTTP exchange и лимиты decoded response: OAuth 16 KiB,
-metadata 512 KiB. Это не жёсткий memory budget декомпрессора/процесса.
-
-## Ошибки
-
-| HTTP | Примеры `detail.code` |
-| --- | --- |
-| 404 | `analysis_not_found`, `osu_not_found` |
-| 409 | `osu_checksum_mismatch`, `osu_checksum_unavailable` |
-| 422 | Некорректный ID, `osu_unsupported_ruleset` |
-| 429 | `osu_busy`, `osu_rate_limited`; задан `Retry-After` |
-| 502 | `osu_bad_response`, `osu_unavailable` |
-| 503 | `osu_not_configured`, `osu_auth_failed`, `osu_storage_unavailable` |
-| 504 | `osu_timeout` |
-
-БД-ошибка при исходном чтении анализа возвращает общий 503 из существующего
-analysis service. Сетевые/validation ошибки не возвращают body, токены или
-внутренние exception messages upstream. Input и результаты анализа остаются доступны.
-
-## Входные файлы и difficulty attributes
-
-Текущий сценарий получает metadata для локального upload; `.osz` не скачиваются.
-API documentation помечает download архива как `lazer`, а такие routes недоступны
-обычному client credentials grant. В M1a реализован локальный upload.
-Для M2 принят отдельный mirror provider, с собственным контрактом и provenance,
-по [ADR-0006](../adr/0006-mirror-batch-import.md). Он не является другим адресом
-официального OAuth client и не гарантирует доступность исторической редакции.
-Single-file mirror import уже реализован: [mirror-import](mirror-import.md).
-Проект долговечного batch сценария: [batch-import](batch-import.md).
-
-`POST /beatmaps/{beatmap}/attributes` документирован для difficulty с mods/ruleset.
-Endpoint исследован, но в этом срезе не вызывается и его значения не сохраняются.
-Перед этим нужен контракт provenance и versioned метрик из
-[ADR-0004](../adr/0004-versioned-metric-families.md).
-
-## Источники, проверенные 2026-10-25
-
-- [osu! API v2](https://osu.ppy.sh/docs/): OAuth client credentials, public scope,
-  lookup, checksum optionality, ограничения запросов, attributes и lazer routes.
-- [Официальный lookup controller](https://github.com/ppy/osu-web/blob/master/app/Http/Controllers/BeatmapsController.php):
-  поведение поиска по параметрам. Код адаптера собственный, PHP-код не копировался.
-
-Локальные тесты используют synthetic HTTPX transport и настоящий PostgreSQL;
-это не свидетельство успешного авторизованного обращения к сайту. Результаты
-конкретного запуска и состояние credentials фиксируются в devlog.
+Источники: [official API](https://osu.ppy.sh/docs/),
+[metadata](https://mirror.hinamizawa.ai/docs/beatmap-info),
+[raw .osu](https://mirror.hinamizawa.ai/docs/osu-file),
+[limits](https://mirror.hinamizawa.ai/docs/rate-limits).

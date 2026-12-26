@@ -23,22 +23,9 @@ beatmap ID либо файл. Успешная загрузка открывае
 Без успешной проверки карточка доступна по ID анализа вне поиска. Авторизации
 пока нет; сервис предназначен для локального использования.
 
-Основной тег требует от 10% расчётной сложности карты и отставания от
-ведущего навыка своей группы максимум на 10 процентных пунктов.
-Доля сложности вычисляется по взвешенным секциям Aim и Speed
-закреплённого калькулятора SR. Каждый паттерн содержит не менее пяти нот.
-В карточке также показано фактическое покрытие нот. Раскройте «Сравнить
-версии», если у тех же входных байтов есть несколько расчётов.
-
-Для исторического пересчёта классификации v1 в v2 по доле нот
-можно использовать совместимые сохранённые измерения.
-
-```powershell
-docker compose run --rm --no-deps api osu-skill-lab reclassify-catalogue
-```
-
-Классификация v3 требует strain peaks точной редакции исходного .osu
-при первом расчёте; повторите импорт для несовместимого snapshot.
+Основной тег требует ≥10% сложности в группе и отставания от лидера
+≤10 п.п.; паттерн содержит ≥5 нот. «Сравнить версии» показывает историю
+расчётов для точных байтов карты. Подробности в контракте каталога.
 
 ## Разработка
 
@@ -67,10 +54,11 @@ Docker включает закреплённый .NET 8 reference. Сборка 
 
 - [Каталог и теги](docs/architecture/catalogue-segments.md)
 - [Спецификация навыков и план развития классификации](docs/architecture/skill-taxonomy.md)
-- [Парсер](docs/architecture/osu-parser.md), [gameplay](docs/architecture/gameplay-measurements.md)
+- [Парсер, raw признаки, локальные архивы](docs/architecture/osu-parser.md), [effective geometry и окна](docs/architecture/gameplay-measurements.md)
 - [Difficulty](docs/architecture/difficulty-runtime.md), [официальный PP](docs/architecture/current-engine.md)
 - [БД и версии](docs/architecture/database.md), [batch и worker](docs/architecture/batch-processing.md)
-- [Official checksum](docs/architecture/osu-api.md), [импорт](docs/architecture/mirror-import.md)
-- [Текущие задачи](TASKS.md), [направление](ROADMAP.md), [проверка навыков](docs/experiments/skill-audit.md)
+- [Импорт и official checksum](docs/architecture/osu-api.md)
+- [Текущие задачи](TASKS.md), [направление](ROADMAP.md), [проверка навыков](docs/experiments/skill-audit.md), [devlog](docs/devlog/README.md)
 
-История прежних исследовательских этапов доступна через Git.
+Прежние подробные контракты, ADR и отчёты доступны в Git 1dd3b32;
+старые workbench-исследования — до 061cb07.

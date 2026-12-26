@@ -6,7 +6,7 @@
 первое правило: оно добавляет подтверждённые участки, сохраняя
 доступный контекст. Второй вариант дал ложный одиночный пик между
 соседними широкими шагами. Для reverse ещё нужна семантическая
-проверка. [Измерения и сравнение](../experiments/skill-audit.md#cutstreams-v9--одиночный-пик-на-границе-серии).
+проверка. [Измерения и сравнение](../experiments/skill-audit.md#cutstreams-v9).
 
 Обновлены `gameplay-pattern-candidates/9` и
 `basic-difficulty-segments/10`. 387/387 exact snapshots complete,

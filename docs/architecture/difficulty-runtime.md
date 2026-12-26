@@ -1,10 +1,7 @@
 # Реализованный difficulty provider
 
-Актуально на 19 декабря 2026 года. Первый runtime-срез M3.1.
-20 декабря добавлен [explicit official calculator 2026](current-engine.md)
-и миграция 0008. Его локальные результаты могут сохраняться в том же
-хранилище через отдельный CLI, автоматический runtime путь ниже сохраняет
-закреплённый rosu-pp.
+Автоматический runtime использует rosu-pp 4.0.1 (binding 4.0.2),
+отдельный [official calculator 2026](current-engine.md) доступен через CLI.
 Поддерживаются osu!standard v14, NoMod, скорость 1× и lazer semantics
 конкретного закреплённого порта. Версии и сравнение с официальным
 вычислителем приведены в историческом отчёте (Git 061cb07).
@@ -22,11 +19,11 @@ Identity включает SHA-256 исходника, parser revision, объе�
 `DifficultyConfiguration` (версии binding, Rust engine, upstream, decoder,
 adapter и schema, mode/mods/rate/compatibility). Канонический JSON с
 сортировкой ключей и компактными разделителями хешируется SHA-256.
-Смена конфигурации создаёт новый snapshot. Старые базовые профили и ручные
-labels используют прежнюю identity. Новые batches закрепляют
-`basic-and-difficulty/1` с hash базовой конфигурации и конфигурации difficulty.
-Ранее принятые batches выполняют прежний basic профиль. Неизвестная identity
-даёт `pipeline_version_mismatch`. Повтор upload после изменения engine
+Смена конфигурации создаёт новый snapshot. Batch закрепляет identity pipeline
+с базовой, difficulty и segment конфигурацией. Текущий режим
+`basic-difficulty-segments/10`; совместимость исторических профилей задаёт
+`application/preparation.py`. Неизвестная identity даёт
+`pipeline_version_mismatch`. Повтор upload после изменения engine
 может добавить новый snapshot к прежнему ID анализа и вернуть 201.
 
 API `POST /analyses`, `GET /analyses/{id}` и списки возвращают
@@ -36,7 +33,7 @@ API `POST /analyses`, `GET /analyses/{id}` и списки возвращают
 `elapsed_ms`, `computed_at` и `values`. Complete включает SR, aim, speed,
 flashlight, slider_factor и max_combo. `reading_supported=false` фиксирует
 отсутствие Reading у этого порта для standard. Flashlight равен 0 при NoMod
-в этой ревизии. PP потребует отдельного score-dependent контракта.
+в этой ревизии. [Score-dependent PP](current-engine.md) хранится отдельно.
 
 | Статус | Семантика |
 | --- | --- |
