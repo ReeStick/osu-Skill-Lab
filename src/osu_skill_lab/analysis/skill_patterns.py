@@ -20,7 +20,7 @@ from osu_skill_lab.analysis.pattern_candidates import (
 from osu_skill_lab.analysis.patterns import ANCHOR_TOLERANCE
 
 VERSION = "gameplay-pattern-candidates/3"
-CATALOGUE_VERSION = "gameplay-pattern-candidates/8"
+CATALOGUE_VERSION = "gameplay-pattern-candidates/9"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,6 +82,29 @@ def catalogue_patterns(beatmap: ParsedBeatmap, report: GameplayReport) -> Patter
                         )
                     )
                     cuts.add(run[i].end_ms)
+        # A peak at the edge of a regular circle run can have only one
+        # supporting step on that side. Never discard available context
+        # inside the run to make a five-head window qualify.
+        for window, peak_index in ((run[:4], 1), (run[-4:], 2)):
+            steps = _head_distances(window)
+            sides = steps[:peak_index] + steps[peak_index + 1 :]
+            peak, side = steps[peak_index], max(sides)
+            turns = _turns(window[2:] if peak_index == 1 else window[:2])
+            target = window[peak_index].end_ms
+            if (
+                _rate(window) >= RULE.base.stream_min_rate
+                and min(sides) > 0
+                and side < RULE.base.long_step_radii
+                and peak >= side * RULE.cut_spacing_ratio
+                and peak - side >= SKILL_RULE.cut_min_rise_radii
+                and len(turns) == 1
+                and abs(turns[0]) <= RULE.arc_max_turn_deg
+                and target not in cuts
+            ):
+                spans.append(
+                    _span(report, window, "cutstream", cut_target_ms=target, cut_ratio=peak / side)
+                )
+                cuts.add(target)
         wide = [
             d >= JUMP_RULE.min_spacing_radii
             and 1000 * d / t.onset_interval_ms >= JUMP_RULE.min_velocity_radii_per_second

@@ -140,6 +140,41 @@ def test_relative_cut_between_tight_notes() -> None:
             assert cuts[0].cut_target_ms == 1261
 
 
+@pytest.mark.parametrize(
+    ("xs", "target"),
+    [
+        ([40, 50, 160, 170, 180], 1160),
+        ([40, 50, 60, 170, 180], 1240),
+        ([40, 150, 160, 270, 280, 290], None),  # contradictory adjacent peak
+        ([40, 50, 160, 170], None),  # fewer than five heads
+        ([40, 50, 60, 70, 80], None),
+        ([40, 150, 260, 270, 280], None),  # wide-to-tight is a separate hypothesis
+    ],
+)
+def test_relative_cut_at_regular_run_boundary(xs: list[int], target: int | None) -> None:
+    data, objects, engine = circle_input([(x, 140, 1000 + i * 80) for i, x in enumerate(xs)])
+    spans = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine)).spans
+    cuts = [p for p in spans if p.candidate == "cutstream"]
+    if target is None:
+        assert not cuts
+    else:
+        (cut,) = cuts
+        assert cut.note_count == 5
+        assert cut.cut_target_ms == target
+        assert cut.cut_spacing_ratio == pytest.approx(11)
+
+
+def test_boundary_cut_requires_regular_cadence() -> None:
+    data, objects, engine = circle_input(
+        [
+            (x, 140, time)
+            for x, time in zip([40, 50, 160, 170, 180], [1000, 1080, 1240, 1320, 1400], strict=True)
+        ]
+    )
+    spans = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine)).spans
+    assert not any(p.candidate == "cutstream" for p in spans)
+
+
 def test_spaced_stream_subsection_inherits_long_stream_context() -> None:
     xs = list(accumulate([18, *([15] * 4), *([85] * 4), *([15] * 5)]))
     data, objects, engine = circle_input([(x, 120, 1000 + i * 80) for i, x in enumerate(xs)])
