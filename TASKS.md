@@ -27,12 +27,10 @@ v7 short Spaced Streams (+143 spans); v8 общая ось Linear Jumps (30
 
 - [x] Сравнить метрики на 160 независимых группах после отбора 80 для
   SR-процентилей. Проверить прототипы без изменения каталога.
-- [ ] Slider Jumps. Сохранить короткий выход после длинного слайдера
-  (State Of Mind), исключить случайные смешанные окна. Сверить Beastmode
-  и The Mob с движением от effective end.
-- [ ] Jumps, Linear, Wide, Snap, Variable Spacing. Проверить различимость
-  Wide и Snap на расхождениях и контрпримерах, Linear на Act My Age.
-- [ ] Streams, Spaced, Tight, Long, Deathstreams, Variable Spacing.
+- [ ] Jumps, Linear Jumps и объединённый Wide / Snap Jumps.
+  Slider Jumps отдельно не оцениваем. Оба Variable Spacing заморожены,
+  исключить их из новых опросов и обучения, сохранить прошлые ответы.
+- [ ] Streams, Spaced, Tight, Long, Deathstreams.
   Проверить непрерывность длинных серий и границы окон. Сравнить Xevel,
   Sidetracked Day и HONESTY с картами с одним случайным пиком.
 - [ ] На новых группах с независимо проверенными положительными и

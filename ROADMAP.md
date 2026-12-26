@@ -2,7 +2,9 @@
 
 - Основа и /lab — реализованы: v14 parser, PostgreSQL, versioned snapshots,
   batch import, поиск, объяснения и preview.
-- Сейчас исследуем только [12 навыков Jumps и Streams](docs/experiments/green-skills.md).
+- Сейчас исследуем восемь тегов Jumps и Streams из [первого сравнения](docs/experiments/green-skills.md).
+  Wide и Snap объединены. Slider Jumps отдельно не оцениваем.
+  Variable Spacing Jumps и Variable Spacing Streams заморожены.
   Следующий отдельный этап — Cutstreams. Остальные направления заморожены
   до явного запроса владельца, включая прежние планы в спецификации.
 - Затем — постепенный импорт поддерживаемых Ranked и регулярное обновление;
