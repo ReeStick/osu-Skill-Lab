@@ -173,3 +173,4 @@ class SegmentCandidate(Base):
     cut_target_ms: Mapped[float | None] = mapped_column(Float)
     cut_spacing_ratio: Mapped[float | None] = mapped_column(Float)
     difficulty_share: Mapped[float | None] = mapped_column(Float)
+    axis_deviation_deg: Mapped[float | None] = mapped_column(Float)

@@ -1,6 +1,7 @@
 import os
 from dataclasses import replace
 from itertools import accumulate
+from math import cos, radians, sin
 from pathlib import Path
 
 import pytest
@@ -51,6 +52,61 @@ def test_slow_jump_and_minimum_five_notes() -> None:
         else:
             assert {"jump", "linear_jump"} <= {p.candidate for p in report.spans}
             assert all(p.note_count >= 5 for p in report.spans)
+
+
+def test_linear_jump_accepts_common_axis_despite_local_turn() -> None:
+    points = [(100, 180), (260, 180), (110, 235), (260, 290), (100, 290)]
+    data, objects, engine = circle_input(
+        [(x, y, 1000 + i * 150) for i, (x, y) in enumerate(points)]
+    )
+    report = synthetic(data, objects, engine)
+    assert any(
+        min(abs(t.signed_circle_turn_deg), 180 - abs(t.signed_circle_turn_deg)) > 30
+        for t in report.transitions
+        if t.signed_circle_turn_deg is not None
+    )
+    spans = catalogue_patterns(parse_osu(data), report).spans
+    linear = [s for s in spans if s.candidate == "linear_jump"]
+    assert [(s.start_index, s.end_index) for s in linear] == [(0, 4)]
+    assert linear[0].axis_deviation_deg == pytest.approx(20.14, abs=0.1)
+
+
+@pytest.mark.parametrize(
+    ("xs", "expected"),
+    [
+        ([80, 250, 420, 360, 120], True),  # three wide steps and one short step
+        ([80, 250, 310, 370, 120], False),  # only two wide steps
+    ],
+)
+def test_linear_jump_requires_three_wide_steps(xs: list[int], expected: bool) -> None:
+    data, objects, engine = circle_input([(x, 140, 1000 + i * 150) for i, x in enumerate(xs)])
+    spans = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine)).spans
+    assert any(s.candidate == "linear_jump" for s in spans) == expected
+
+
+def test_linear_jump_splits_when_common_axis_drifts() -> None:
+    points = [(250, 192)]
+    for i, angle in enumerate([0, 18, 36, 54, 72, 90]):
+        x, y = points[-1]
+        direction = radians(angle + (180 if i % 2 else 0))
+        points.append((x + round(150 * cos(direction)), y + round(150 * sin(direction))))
+    data, objects, engine = circle_input(
+        [(x, y, 1000 + i * 150) for i, (x, y) in enumerate(points)]
+    )
+    spans = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine)).spans
+    linear = [s for s in spans if s.candidate == "linear_jump"]
+    assert len(linear) >= 2
+    assert all(s.axis_deviation_deg is not None and s.axis_deviation_deg <= 30 for s in linear)
+    assert not any(s.start_index == 0 and s.end_index == 6 for s in linear)
+
+
+def test_wide_triangular_jump_is_not_linear() -> None:
+    points = [(40, 40), (420, 40), (250, 330), (40, 40), (420, 40)]
+    data, objects, engine = circle_input(
+        [(x, y, 1000 + i * 160) for i, (x, y) in enumerate(points)]
+    )
+    spans = catalogue_patterns(parse_osu(data), synthetic(data, objects, engine)).spans
+    assert {s.candidate for s in spans} == {"jump"}
 
 
 def test_whole_map_note_coverage_and_family_union() -> None:

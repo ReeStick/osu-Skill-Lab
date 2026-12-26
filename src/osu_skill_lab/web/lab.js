@@ -81,7 +81,7 @@ function criteria(kind, config) {
   const revision = patternRevision(config);
   return ({
     jump: "Широкие переходы ≥ " + (j?.min_spacing_radii ?? b.long_step_radii) + " радиусов, не менее " + percent(j?.min_wide_fraction ?? b.jump_min_long_fraction) + " в окне; темп ≥ " + (j?.min_rate ?? b.jump_min_rate) + "/с, медианный поворот ≥ " + (j?.min_median_turn_deg ?? b.jump_min_median_turn_deg) + "°. " + (j ? "Скорость широкого перехода ≥ " + j.min_velocity_radii_per_second + " радиусов/с. " : "") + "Также подходят Linear и Slider Jumps.",
-    linear_jump: "Регулярные переходы ≥ " + (j?.min_spacing_radii ?? r.linear_min_spacing) + " радиусов со скоростью ≥ " + (j?.min_velocity_radii_per_second ?? r.linear_min_velocity) + " радиусов/с. Отклонение от оси ≤ " + r.axis_tolerance_deg + "°." + (j ? " Темп ≥ " + j.min_rate + "/с." : ""),
+    linear_jump: (revision >= 8 ? "Не менее " + percent(j.min_wide_fraction) + " переходов в каждом пятинотном окне ≥ " : "Регулярные переходы ≥ ") + (j?.min_spacing_radii ?? r.linear_min_spacing) + " радиусов со скоростью ≥ " + (j?.min_velocity_radii_per_second ?? r.linear_min_velocity) + " радиусов/с. Отклонение от " + (revision >= 8 ? "общей оси " : "оси ") + "≤ " + r.axis_tolerance_deg + "°." + (j ? " Темп ≥ " + j.min_rate + "/с." : ""),
     slider_jump: "Смежная цепочка переходов со слайдером. Расстояние от хвоста ≥ " + b.long_step_radii + " радиусов, интервал после хвоста ≤ " + (1000/b.jump_min_rate) + " мс.",
     stream: "Регулярное течение ≥ " + b.min_stream_notes + " нот, темп ≥ " + b.stream_min_rate + "/с, доля длинных переходов ≤ " + percent(b.stream_max_long_fraction) + ". Учитываются повороты и плавные дуги, а также подтипы.",
     spaced_stream: (revision >= 7 ? "Участок от 5 нот внутри стрима от " + b.min_stream_notes + " нот, с ≥ " : "Стрим с ≥ ") + percent(b.spaced_min_separated_fraction) + " переходов от " + b.separated_radii + " радиусов.",
@@ -116,6 +116,7 @@ async function renderEvidence(container, skill, version, token) {
       box.append(el("div", "Медиана расстояния между головами " + number(p.median_head_spacing_radii) +
         " радиусов · от хвоста " + number(p.median_tail_spacing_radii) + " · поворот " + number(p.median_absolute_turn_deg) + "°"));
       if (p.cut_spacing_ratio != null) box.append(el("div", "Отношение spacing " + number(p.cut_spacing_ratio)));
+      if (p.axis_deviation_deg != null) box.append(el("div", "Максимальное отклонение от общей оси " + number(p.axis_deviation_deg) + "°"));
       container.append(box);
     }
   } catch (error) {
@@ -209,6 +210,8 @@ function renderComparison(current) {
       after.skill_rule.cut_min_rise_radii + " радиуса и достаточном контрасте с соседними переходами.","muted"));
   if (patternRevision(after) >= 7 && patternRevision(before) < 7)
     node.append(el("p","Spaced Streams: широкие участки от пяти нот учитываются внутри длинных стримов.","muted"));
+  if (patternRevision(after) >= 8 && patternRevision(before) < 8)
+    node.append(el("p","Linear Jumps: проверяется общая ось пятинотных окон, допускается один более короткий шаг.","muted"));
   const table = el("table");
   const head = el("tr");
   for (const title of ["Навык", "Было · " + (beforeMetric === "difficulty_share" ? "сложность" : "ноты"),

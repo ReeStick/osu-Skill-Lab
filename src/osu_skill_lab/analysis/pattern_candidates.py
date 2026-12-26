@@ -60,6 +60,7 @@ class PatternSpan:
     cut_target_ms: float | None = None
     cut_spacing_ratio: float | None = None
     difficulty_share: float | None = None
+    axis_deviation_deg: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

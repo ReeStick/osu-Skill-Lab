@@ -20,7 +20,7 @@ from osu_skill_lab.analysis.pattern_candidates import (
 from osu_skill_lab.analysis.patterns import ANCHOR_TOLERANCE
 
 VERSION = "gameplay-pattern-candidates/3"
-CATALOGUE_VERSION = "gameplay-pattern-candidates/7"
+CATALOGUE_VERSION = "gameplay-pattern-candidates/8"
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,18 +99,7 @@ def catalogue_patterns(beatmap: ParsedBeatmap, report: GameplayReport) -> Patter
             )
         for first, last in _ranges(jump_windows, 4):
             spans.append(_span(report, run[first:last], "jump"))
-        axial = [
-            wide[i]
-            and wide[i + 1]
-            and t.signed_circle_turn_deg is not None
-            and min(abs(t.signed_circle_turn_deg), 180 - abs(t.signed_circle_turn_deg))
-            <= SKILL_RULE.axis_tolerance_deg
-            for i, t in enumerate(run[1:])
-        ]
-        for first, last in _ranges(axial, 2):
-            rows = run[first:last]
-            if len(rows) >= 4 and _rate(rows) >= JUMP_RULE.min_rate:
-                spans.append(_span(report, rows, "linear_jump"))
+        spans.extend(_linear_spans(report, run, wide))
     return replace(
         baseline,
         algorithm_version=CATALOGUE_VERSION,
@@ -121,6 +110,54 @@ def catalogue_patterns(beatmap: ParsedBeatmap, report: GameplayReport) -> Patter
             )
         ),
     )
+
+
+def _axis_offset(direction: float, reference: float) -> float:
+    """Signed orientation difference, identifying opposite directions."""
+    return (direction - reference + 90) % 180 - 90
+
+
+def _linear_spans(
+    report: GameplayReport, run: Sequence[Transition], wide: Sequence[bool]
+) -> Iterator[PatternSpan]:
+    # Directions are needed only relative to the first step of a window.
+    # Missing turns reset the reference and cannot qualify inside a window.
+    directions = [0.0]
+    for transition in run[1:]:
+        turn = transition.signed_circle_turn_deg
+        directions.append(0.0 if turn is None else (directions[-1] + turn) % 180)
+
+    tolerance = 2 * SKILL_RULE.axis_tolerance_deg
+    first: int | None = None
+    last = 0
+    low = high = 0.0
+    for i in range(len(run) - 3):
+        offsets = [_axis_offset(angle, directions[i]) for angle in directions[i : i + 4]]
+        minimum, maximum = min(offsets), max(offsets)
+        matches = (
+            sum(wide[i : i + 4]) >= 4 * JUMP_RULE.min_wide_fraction
+            and _rate(run[i : i + 4]) >= JUMP_RULE.min_rate
+            and len(_turns(run[i : i + 4])) == 3
+            and maximum - minimum <= tolerance
+        )
+        if first is not None:
+            offset = _axis_offset(directions[i + 3], directions[first])
+            extended_low, extended_high = min(low, offset), max(high, offset)
+            if matches and extended_high - extended_low <= tolerance:
+                low, high, last = extended_low, extended_high, i + 4
+                continue
+            yield replace(
+                _span(report, run[first:last], "linear_jump"),
+                axis_deviation_deg=(high - low) / 2,
+            )
+            first = None
+        if matches:
+            first, last, low, high = i, i + 4, minimum, maximum
+    if first is not None:
+        yield replace(
+            _span(report, run[first:last], "linear_jump"),
+            axis_deviation_deg=(high - low) / 2,
+        )
 
 
 def tapping_runs(report: GameplayReport) -> Iterator[list[Transition]]:

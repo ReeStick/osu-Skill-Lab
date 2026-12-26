@@ -209,7 +209,9 @@ async def test_reclassify_stored_measurements_preserves_history(
         identity_sha256=segment_identity(
             prepared.source_sha256.hex(), prepared.parser_version, old_config
         ),
-        candidates=tuple(replace(p, difficulty_share=None) for p in snapshot.candidates),
+        candidates=tuple(
+            replace(p, difficulty_share=None, axis_deviation_deg=None) for p in snapshot.candidates
+        ),
         difficulty_shares=(),
     )
     sessions = async_sessionmaker(migrated_engine, expire_on_commit=False)

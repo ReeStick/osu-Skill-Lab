@@ -20,7 +20,7 @@ const secondary = {skill:"stream",covered_notes:5,coverage:.5,sections:1,longest
   group:"pattern",parent:null,is_main:false,difficulty_share:.1,aim_share:0,speed_share:.1};
 const row = {analysis_id:1,title:"Axis",artist:"QA",creator:"QA",difficulty_name:"Test",
   beatmap_id:123,sr:5.2,ar:9,od:8,current:true,tags:[skill]};
-const configuration = {pattern_version:"gameplay-pattern-candidates/7",classification_version:"map-skill-coverage/3",
+const configuration = {pattern_version:"gameplay-pattern-candidates/8",classification_version:"map-skill-coverage/3",
   tag_metric:"difficulty_share",tag_threshold:.1,leader_gap:.1,pattern_rule:{base:{long_step_radii:5,jump_min_long_fraction:.75,jump_min_rate:5,jump_min_median_turn_deg:60}},
   skill_rule:{cut_min_rise_radii:1.25},
   jump_rule:{min_spacing_radii:3.5,min_velocity_radii_per_second:12,min_rate:3,min_wide_fraction:.75,min_median_turn_deg:60}};
@@ -82,6 +82,7 @@ async function main(){
       await page.locator("#comparison > summary").click();
       await page.getByText("Главные навыки отстают от лидера своей группы максимум на 10 п.п.").waitFor();
       await page.getByText("Spaced Streams: широкие участки от пяти нот учитываются внутри длинных стримов.").waitFor();
+      await page.getByText("Linear Jumps: проверяется общая ось пятинотных окон, допускается один более короткий шаг.").waitFor();
       await page.getByText("Основные теги теперь выбираются по доле расчётной сложности.",{exact:false}).waitFor();
       assert.equal(await page.locator("#version-result tr").filter({hasText:"Streams"}).getByText("Убран").count(),1);
       await page.selectOption("#version","f".repeat(64));
