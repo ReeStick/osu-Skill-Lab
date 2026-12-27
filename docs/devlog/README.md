@@ -1,5 +1,16 @@
 # Devlog
 
+- 28.12, [сравнение правил](../experiments/tag-study-10.md). 762 группы,
+  Alternate на новых парах 2/40 → 21/40, фон 1/40 → 2/40. Локально
+  через Python проекта в .tools/lab-qa запускались pair10.py (seed 28122026),
+  run10.py, confirm10.py, analysis10.py, spot10.py, coverage10.py,
+  report10.py. SHA-256 measure10.jsonl
+  `94f6e5298f248b5afd796b2e519852044f66ea52146c0794f8c9b0c11fb6cd7c`.
+  node .tools/lab-qa/test10.cjs проверил 65 комбинаций в Chrome.
+  pytest tests/unit/test_skill_patterns.py с OSU_REFERENCE_DLL и
+  отбором linear, slow_jump, spaced_stream, slider_head, tapping, burst,
+  cut — 19 passed. Это регрессия исходного детектора. Продукт не менялся.
+
 - 28.12, osu!Collector. Локальные oc.py, ocmatch.py, ocsample.py,
   ocshow.py, ocmeasure.py через Python проекта. Из 19 сборников
   исключены 388 (предыдущая версия), 16393 (смешанный) и 2242 (DT).
