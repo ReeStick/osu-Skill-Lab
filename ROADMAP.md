@@ -2,7 +2,7 @@
 
 - Основа и /lab — реализованы: v14 parser, PostgreSQL, versioned snapshots,
   batch import, поиск, объяснения и preview.
-- Семь исследуемых тегов — Jumps, Streams, Cutstreams, Deathstreams,
+- Восемь исследуемых тегов — Jumps, Streams, Spaced Streams, Cutstreams, Deathstreams,
   Bursts, Speed и Alternate. Bursts самостоятельны, Speed и Alternate
   допускают сочетания с паттернами. Остальные направления заморожены
   до явного запроса владельца. Старые исследования не задают очередь работ.

@@ -20,13 +20,15 @@ v7 short Spaced Streams (+143 spans); v8 общая ось Linear Jumps (30
 групп для split до калибровки, отдельно проверять разметку примеров.
 [Результаты отбора](docs/devlog/2026-12-26-local-corpus.md).
 
-## Этап 2. Семь тегов
+## Этап 2. Восемь тегов
 
-- [x] Сравнить варианты на 240 картах и открыть локальный skills-07.html.
-  Jumps включает Linear и Wide/Snap, Streams включает Tight, Long и
-  Spaced. Вклад учитывается объединением переходов без повторов.
-  Cutstreams и Deathstreams сохраняют собственную выдачу. Bursts
-  включает Spaced Bursts. Speed и Alternate независимы от паттернов.
+- [x] Сравнить варианты на 240 картах и открыть локальный skills-08.html.
+  Jumps включает Linear и Wide/Snap, Streams включает Tight и Long.
+  Spaced Streams, Cutstreams и Deathstreams имеют собственную выдачу.
+  Speed и Alternate независимы от паттернов.
+- [ ] Уточнить границу Bursts и Streams, признаки Finger Control для
+  11–30 голов на 1/4 и случаи 5–10 голов. Проверить Alternate на низком SR
+  и эквивалентные интервалы в разных сетках.
 - [ ] Проверить Bursts против Streams на 1465925, 3228585, 2315560.
   Сравнить Speed 12/14/16 NPS на коротких и непрерывных сериях.
 - [ ] Alternate — отделить от обычных Jumps и рваного ритма.
