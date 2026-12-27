@@ -22,6 +22,11 @@ v7 short Spaced Streams (+143 spans); v8 общая ось Linear Jumps (30
 
 ## Этап 2. Восемь тегов
 
+- [ ] osu!Collector — отбирать конкретные сложности по ID и checksum,
+  сверять независимость авторов и режим. Для Alternate проверить
+  2699135 и 2736518, для Bursts 724015 и 2444332. Сравнить с
+  контрпримерами игроков до изменения правил. Не обучаться на фаворитах.
+
 - [x] Сравнить варианты на 240 картах и открыть локальный skills-08.html.
   Jumps включает Linear и Wide/Snap, Streams включает Tight и Long.
   Spaced Streams, Cutstreams и Deathstreams имеют собственную выдачу.
