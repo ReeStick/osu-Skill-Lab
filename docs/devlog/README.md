@@ -1,5 +1,24 @@
 # Devlog
 
+- 28.12, [поиск по тегам и подтверждения из паков](../experiments/tag-search-11.md).
+  По уточнению владельца участники 19 паков с названием навыка и лайками
+  получили 2 457 положительных меток на 1 974 файлах из 935 групп.
+  Локально через Python проекта запускались `.tools/lab-qa/pack11.py`
+  (1 502 дополнительных расчёта) и `docs/experiments/tag_search_11.py`
+  с `--replay --pairs` (1 941 файл v9 с панелью, 80 прежних и 71 новая
+  пара), отдельно с `--export .tools/lab-qa/confirmed-tags-11.jsonl`.
+  SHA-256 `packs11.jsonl`
+  `293b97a122b3fd235f56574c9aa15607de660523edc567506fa44e4597654831`,
+  выгрузки подтверждений
+  `86f64dbe913e760857f94d9c33ceb161678b2a17124e775c4e49a15990d6816c`.
+  После сравнения вариантов уточнён допуск Streams E, 71 → 78 из 339.
+  Повторная сводка и локальный `check_stream11.py` с пересчётом 197 карт,
+  где нужен выбор лидера, подтвердили 904/1 447, 292/386 и 38/170.
+  Точность на неразмеченных картах неизвестна. С OSU_REFERENCE_DLL
+  `pytest -q tests/unit/test_skill_difficulty.py tests/unit/test_skill_patterns.py tests/unit/test_skill_quality.py`
+  дал 41 passed. Ruff check и format --check для скрипта прошли.
+  Продукт и данные каталога не менялись.
+
 - 28.12, [сравнение правил](../experiments/tag-study-10.md). 762 группы,
   Alternate на новых парах 2/40 → 21/40, фон 1/40 → 2/40. Локально
   через Python проекта в .tools/lab-qa запускались pair10.py (seed 28122026),
