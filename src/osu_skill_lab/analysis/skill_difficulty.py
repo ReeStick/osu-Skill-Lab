@@ -1,5 +1,6 @@
 """Section-based attribution of the pinned NoMod difficulty calculation."""
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from itertools import accumulate
 from math import ceil, isfinite, log10, pow
@@ -72,16 +73,10 @@ def _performance_mass(rating: float) -> float:
     return pow((5 * max(1.0, rating / 0.0675) - 4) ** 3 / 100_000, PERFORMANCE_EXPONENT)
 
 
-def attribute_difficulty(
-    times: tuple[float, ...], spans: tuple[PatternSpan, ...], profile: StrainProfile
-) -> tuple[tuple[PatternSpan, ...], tuple[SkillDifficulty, ...]]:
-    """Allocate weighted aim/speed section peaks to transition targets.
-
-    Shares are of the additive component mass inside SR aggregation. Each
-    family counts the union of transitions, including its subtypes.
-    """
-    if not spans:
-        return (), ()
+def interval_shares(
+    times: tuple[float, ...], profile: StrainProfile
+) -> Callable[[int, int], tuple[float, float]]:
+    """Build an in-memory lookup of aim/speed mass for targets in (start, end]."""
     if (
         len(times) < 2
         or profile.section_ms != SECTION_MS
@@ -127,6 +122,16 @@ def attribute_difficulty(
             speed_prefix[end + 1] - speed_prefix[start + 1],
         )
 
+    return share
+
+
+def attribute_difficulty(
+    times: tuple[float, ...], spans: tuple[PatternSpan, ...], profile: StrainProfile
+) -> tuple[tuple[PatternSpan, ...], tuple[SkillDifficulty, ...]]:
+    """Attribute the union of transitions in each family, including its subtypes."""
+    if not spans:
+        return (), ()
+    share = interval_shares(times, profile)
     results = []
     for kind in KINDS:
         intervals = merged_intervals(spans, kind)

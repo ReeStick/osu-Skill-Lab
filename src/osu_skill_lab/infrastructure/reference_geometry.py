@@ -118,12 +118,18 @@ def _decode_gameplay(
         raise ReferenceGeometryError("reference_gameplay_unavailable") from None
 
 
+def decode_gameplay(
+    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, playback: PlaybackContext = NOMOD
+) -> tuple[tuple[GameplayObject, ...], tuple[EngineMovement, ...]]:
+    return _decode_gameplay(
+        _reference_report(data, beatmap, reference_dll, gameplay=True, playback=playback)
+    )
+
+
 def inspect_gameplay(
     data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, playback: PlaybackContext = NOMOD
 ) -> GameplayReport:
-    objects, preprocessing = _decode_gameplay(
-        _reference_report(data, beatmap, reference_dll, gameplay=True, playback=playback)
-    )
+    objects, preprocessing = decode_gameplay(data, beatmap, reference_dll, playback)
     try:
         return measure_gameplay(
             beatmap,

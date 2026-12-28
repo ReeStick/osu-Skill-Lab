@@ -108,6 +108,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     candidates.add_argument("source", type=Path)
     candidates.add_argument("--recursive", action="store_true")
     candidates.add_argument("--reference-dll", type=Path, required=True)
+    tech = commands.add_parser(
+        "inspect-tech", help="Find experimental Tech and Slider Tech candidates in v14 NoMod"
+    )
+    tech.add_argument("source", type=Path)
+    tech.add_argument("--recursive", action="store_true")
+    tech.add_argument("--reference-dll", type=Path, required=True)
     for command in (gameplay, segments, visual, official, candidates):
         command.add_argument("--mods", default="NM", help="Comma-separated EZ, HD, HR, DT, HT")
         command.add_argument("--clock-rate", type=float)
@@ -154,6 +160,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.perfect_score,
             args.score_json,
             args.store,
+        )
+    if args.command == "inspect-tech":
+        return _inspect_osu(
+            source, recursive=args.recursive, reference_dll=args.reference_dll, tech=True
         )
     if args.command == "inspect-pattern-candidates":
         return _inspect_osu(
@@ -296,6 +306,7 @@ def _inspect_osu(
     anchor_range: TimeRange | None = None,
     playback: PlaybackContext = NOMOD,
     pattern_candidates: bool = False,
+    tech: bool = False,
 ) -> int:
     try:
         if source.is_dir():
@@ -325,7 +336,11 @@ def _inspect_osu(
             with path.open("rb") as file:
                 data = file.read(limits.max_file_bytes + 1)
             beatmap = parse_osu(data, limits=limits)
-            if pattern_candidates and reference_dll is not None:
+            if tech and reference_dll is not None:
+                from osu_skill_lab.application.tech import inspect_tech
+
+                report = asdict(inspect_tech(data, beatmap, reference_dll))
+            elif pattern_candidates and reference_dll is not None:
                 from osu_skill_lab.analysis.pattern_candidates import measure_pattern_candidates
                 from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
 

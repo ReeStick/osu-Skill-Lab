@@ -50,6 +50,22 @@ Docker включает закреплённый .NET 8 reference. Сборка 
 Для live расчёта геометрии в тестах укажите OSU_REFERENCE_DLL.
 [Browser smoke и fixtures](tests/README.md).
 
+## Проверка Tech и Slider Tech
+
+После сборки .NET 8 reference укажите путь к DLL и к одному файлу v14
+или папке с картами. Для обхода подпапок добавьте `--recursive`.
+
+```powershell
+$env:OSU_REFERENCE_DLL = ".tools/difficulty-reference/reference-bin/Debug/net8.0/OsuReference.dll"
+uv run --locked osu-skill-lab inspect-tech "example.osu" --reference-dll $env:OSU_REFERENCE_DLL
+```
+
+Для каждой карты команда печатает одну строку JSON. В `tech` и `slider_tech`
+поле `is_candidate` относится ко всей карте. В `examples` доступны до трёх
+участков даже ниже порога. Внутри каждого `window` показывает пять голов,
+время в мс и признаки срабатывания. Расчёт экспериментальный, только NoMod,
+без записи в БД и изменений выдачи /lab.
+
 ## Контракты
 
 - [Каталог и теги](docs/architecture/catalogue-segments.md)
