@@ -1,5 +1,21 @@
 # Devlog
 
+- 28.12, [приоритет precision](../architecture/skill-taxonomy.md#7-валидация).
+  Через Python проекта запускались `docs/experiments/tag_metrics_12.py`
+  и `docs/experiments/reserve_13.py`. На 20 старых оценках /lab → E
+  macro-F0.5 83,3 → 87,4%, FP 2 → 2, FN 2 → 1 (3228585).
+  В выдаче было бы 71 → 78 карт Streams из 339. Продукт не менялся.
+  По манифесту исключены 1 239 групп расчётов 10–12 и 35 без подходящих
+  ID. По одной сложности на группу, соседние по SR распределены случайно
+  с seed 13281226. Дважды воспроизведены и проверены два резерва по 541
+  группе. SHA-256 локального `.tools/lab-qa/blind-13.json`
+  `4b4c73a0a99aa19e91d398ec9deaf2cda73e13f9f7cfbd704d60b57ac6dfdcb1`.
+  Только >5★, ID заявленные. Проверка иных пересечений и независимая
+  разметка ещё нужны. Карты из резерва не анализировались.
+  Pytest с OSU_REFERENCE_DLL по test_skill_difficulty, test_skill_patterns
+  и test_skill_quality — 43 passed. Ruff check, format --check и mypy
+  для изменённых файлов тестов прошли.
+
 - 28.12, [метрики рекомендаций](../experiments/tag-metrics-12.md).
   `.venv\Scripts\python.exe docs/experiments/tag_metrics_12.py`, Ruff check
   и format --check. На 20 прямых оценках /lab → E micro-F1 84,6 → 88,9%,
