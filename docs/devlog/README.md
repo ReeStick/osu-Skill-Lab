@@ -1,5 +1,22 @@
 # Devlog
 
+- 28.12, [Tech и Slider Tech](../experiments/tech-14.md). До реализации
+  сравнили правила на 468 сложностях разработки в 343 группах. На контроле
+  с одинаковыми прямыми слайдерами исключили срабатывание от одной смены
+  скорости. Для Tech 164 → 163 из 281, для Slider Tech 25 → 25 из 33.
+  В публичном каталоге 85 → 82 из 339, включая 28 → 26 Slider Tech.
+  На 4512661 теперь видны оба кандидата с 3:15.265 в `inspect-tech`.
+  Выдача /lab и БД сохранены. Подтверждённых отрицательных ответов нет.
+  Оба резерва закрыты. Через Python проекта запускались локальные
+  `tech14_study.py`, `tech14_narrow.py`, `tech14_strict.py`, `tech14_reviewed.py`
+  и `docs/experiments/tech_14.py`. Доли, участки и решения совпали на 468/468.
+  Проверен `uv run --locked osu-skill-lab inspect-tech` на 4512661.
+  Локальный `.tools/lab-qa/tech-14-catalogue.md` воспроизведён побайтно,
+  проверены 82 уникальных ID.
+  С OSU_REFERENCE_DLL, OSU_CURRENT_REFERENCE_DLL и OSU_CURRENT_DOTNET
+  команда `pytest -q tests/unit` дала 459 passed. Ruff check, format --check
+  и mypy прошли.
+
 - 28.12, [приоритет precision](../architecture/skill-taxonomy.md#7-валидация).
   Через Python проекта запускались `docs/experiments/tag_metrics_12.py`
   и `docs/experiments/reserve_13.py`. На 20 старых оценках /lab → E
