@@ -1,10 +1,16 @@
-"""Report recommendation metrics separately from positive-only pack recall."""
+"""Development data only. Report recommendation metrics separately from pack recall."""
 
 import json
+import sys
 from pathlib import Path
 from statistics import mean
 
-from tag_search_11 import QA, load, replay_map, scores, select_leaders
+if not __package__:
+    # Keep the original file-based entry point usable from the repository root.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from docs.experiments.tag_search_11 import QA, load, replay_map, scores, select_leaders
+from tests.reference.skill_quality import RecommendationMetrics, recommendation_metrics
 
 TAGS = ("jump", "stream", "spaced_stream", "death")
 
@@ -46,24 +52,35 @@ def reviews(measured):
             yield key, truth, row
 
 
-def metrics(pairs):
-    tp = sum(y and p for y, p in pairs)
-    fp = sum(not y and p for y, p in pairs)
-    fn = sum(y and not p for y, p in pairs)
-    ratios = [(tp, tp + fp), (tp, tp + fn), (2 * tp, 2 * tp + fp + fn)]
-    return tuple(a / b if b else None for a, b in ratios)
+def display(values):
+    return " ".join(f"{v:.1%}" if v is not None else "—" for v in values)
 
 
-def report(rows, models):
+def report(rows, models, tags):
+    print("Development only | model | n | precision recall F1 F0.5 | macro-F1 macro-F0.5 | FP FN")
     for model in models:
-        grouped = {k: [(y, p[model]) for key, y, p in rows if key == k] for k in TAGS}
-        groups = [metrics(g) for g in grouped.values() if g]
-        macro = tuple(mean(col) if None not in col else None for col in zip(*groups, strict=True))
-        micro = metrics([(y, p[model]) for k, y, p in rows])
-        print(model, "n", len(rows), "micro", micro, "macro", macro)
+        grouped = {k: [(y, p[model]) for key, y, p in rows if key == k] for k in tags}
+        if any({y for y, _ in g} != {True, False} for g in grouped.values()):
+            raise ValueError("Both classes are required for every preselected tag")
+        groups = [recommendation_metrics(g) for g in grouped.values()]
+        macro = RecommendationMetrics(
+            *(mean(col) if None not in col else None for col in zip(*groups, strict=True))
+        )
+        pairs = [pair for g in grouped.values() for pair in g]
+        micro = recommendation_metrics(pairs)
+        print(
+            model,
+            len(pairs),
+            display(micro),
+            "|",
+            display([macro.f1, macro.f05]),
+            "|",
+            pairs.count((False, True)),
+            pairs.count((True, False)),
+        )
         for k, g in grouped.items():
             if g:
-                print(k, len(g), metrics(g))
+                print("  ", k, len(g), display(recommendation_metrics(g)))
 
 
 def main():
@@ -92,8 +109,8 @@ def main():
             and result["coverage"][key] >= 0.1
         )
         live.append((key, truth, dict(A=current, E=current or extra)))
-    report(panel, ("base", "trial", "by_tag"))
-    report(live, ("A", "E"))
+    report(panel, ("base", "trial", "by_tag"), TAGS)
+    report(live, ("A", "E"), ("jump", "stream", "spaced_stream"))
     packs = load(
         QA / "confirmed-tags-11.jsonl",
         "86f64dbe913e760857f94d9c33ceb161678b2a17124e775c4e49a15990d6816c",

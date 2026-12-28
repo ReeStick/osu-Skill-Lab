@@ -2,6 +2,32 @@
 
 from collections.abc import Mapping, Sequence
 from math import log2
+from typing import NamedTuple
+
+
+class RecommendationMetrics(NamedTuple):
+    precision: float | None
+    recall: float | None
+    f1: float | None
+    f05: float | None
+
+
+def recommendation_metrics(pairs: Sequence[tuple[bool, bool]]) -> RecommendationMetrics:
+    """Whole-map (review, prediction) pairs. Positive-only panels support recall only."""
+    if any(type(y) is not bool or type(p) is not bool for y, p in pairs):
+        raise ValueError("Both recommendation and prediction must be explicit booleans")
+    tp = sum(y and p for y, p in pairs)
+    fp = sum(not y and p for y, p in pairs)
+    fn = sum(y and not p for y, p in pairs)
+    recall = tp / (tp + fn) if tp + fn else None
+    if tp + fn == len(pairs):
+        return RecommendationMetrics(None, recall, None, None)
+    return RecommendationMetrics(
+        tp / (tp + fp) if tp + fp else None,
+        recall,
+        2 * tp / (2 * tp + fp + fn) if tp + fp + fn else None,
+        5 * tp / (5 * tp + 4 * fp + fn) if tp + fp + fn else None,
+    )
 
 
 def ranking_metrics(
