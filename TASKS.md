@@ -3,6 +3,12 @@
 Цель — надёжный поиск osu!standard v14 NoMod по основным скиллсетам.
 [Контракт](docs/architecture/catalogue-segments.md) · [Новые навыки](docs/architecture/skill-taxonomy.md) · [Аудит](docs/experiments/skill-audit.md) · [Devlog](docs/devlog/README.md).
 
+В отчётах о тегах начинать с короткой таблицы precision, recall и F1
+до и после на одних примерах. Указать размер выборки, общий результат
+и macro-F1 по тегам. Объяснять только существенные отличия и 1–2 выброса.
+Для паков без отрицательной разметки показывать recall, остальные метрики
+оставлять неопределёнными. Разделять подбор правил и независимую проверку.
+
 ## Состояние на 28.12.2026
 
 Рабочий /lab, восемь типов, 339/339 актуальных public maps, 387 exact
@@ -21,6 +27,10 @@ v7 short Spaced Streams (+143 spans); v8 общая ось Linear Jumps (30
 [Результаты отбора](docs/devlog/2026-12-26-local-corpus.md).
 
 ## Этап 2. Восемь тегов
+
+- [x] [Сравнение по precision, recall и F1](docs/experiments/tag-metrics-12.md)
+  на рекомендациях игроков. Допуск Streams поднял micro-F1 с 84,6 до 88,9%
+  на 20 оценках трёх тегов. Отличается один ответ.
 
 - [x] [Проверка поиска и разметки из паков](docs/experiments/tag-search-11.md).
   19 сопоставленных паков osu!Collector с названием тега и лайками дают
