@@ -44,6 +44,15 @@ v7 short Spaced Streams (+143 spans); v8 общая ось Linear Jumps (30
 групп для split до калибровки, отдельно проверять разметку примеров.
 [Результаты отбора](docs/devlog/2026-12-26-local-corpus.md).
 
+## Consistency
+
+- [x] [Карточка тега](docs/tags/consistency.md), этап 0 по
+  `tag-research-workflow.md`. Подготовлены восемь примеров NoMod,
+  три таймкода на каждый. Группы исключены из будущей валидации.
+- [ ] Согласовать примеры с владельцем. Форма и коллекция для просмотра
+  в `.tools/lab-qa/consistency19/Consistency-19.html` и `Consistency-19.osdb`.
+  До согласования и набора независимых «да» и «нет» не подбирать пороги.
+
 ## Tech и Slider Tech
 
 - [x] [Прототипы и inspect-tech](docs/experiments/tech-14.md) для v14 NoMod.

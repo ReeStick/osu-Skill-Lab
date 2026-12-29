@@ -62,6 +62,8 @@ def test_reader_rejects_closed_roles_and_changed_files(
     index = sets.registry(panels)
     (tmp_path / "assigned.json").write_bytes(index)
     monkeypatch.setitem(sets.DIGESTS, "assigned", hashlib.sha256(index).hexdigest())
+    monkeypatch.setattr(sets, "REGISTRY", tmp_path / "assigned.json")
+    monkeypatch.setattr(sets, "REGISTRY_SHA", hashlib.sha256(index).hexdigest())
     for role, rows in panels.items():
         raw = sets.encode(rows)
         (tmp_path / f"{role}.json").write_bytes(raw)
@@ -90,8 +92,8 @@ def test_outside_sources_checked_without_reading_holdout(
     panels["extra"] = [sets.Entry(tag="tech", pack="a", sid=40, mid=41, md5="e" * 32, sha256=None)]
     index = sets.registry(panels)
     (tmp_path / "assigned.json").write_bytes(index)
-    monkeypatch.setattr(sets, "CURRENT", tmp_path)
-    monkeypatch.setitem(sets.CURRENT_DIGESTS, "assigned", hashlib.sha256(index).hexdigest())
+    monkeypatch.setattr(sets, "REGISTRY", tmp_path / "assigned.json")
+    monkeypatch.setattr(sets, "REGISTRY_SHA", hashlib.sha256(index).hexdigest())
     sets.check_external([(50, 60, "c" * 32)])
     for role in panels:
         row = panels[role][0]
