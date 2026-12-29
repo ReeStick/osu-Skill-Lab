@@ -127,6 +127,9 @@ def examples(records, dest):
         "",
         "Первый ответ — локальная версия, второй — макроанализ. Время дано для NoMod. "
         "Знак «−» допускает отдельные участки ниже порога всей карты.",
+        "",
+        "Автор и слот служат для отбора. Числа отражают срабатывания без оценки качества. "
+        "Yamiaka Steroid (4847519) по оценке владельца относится к Reading.",
     ]
     stages = {}
     for key in SOURCES:
@@ -134,7 +137,13 @@ def examples(records, dest):
         maps = [records["map" + str(r["mid"])] for r in subset]
         if key.startswith("NM"):
             stages[key] = {(r["year"], r["stage"]): m for r, m in zip(subset, maps, strict=True)}
-        print(key, len(maps), sum(r["old"] for r in maps), sum(r["candidate"] for r in maps))
+        print(
+            key,
+            "firings",
+            len(maps),
+            sum(r["old"] for r in maps),
+            sum(r["candidate"] for r in maps),
+        )
         lines.extend(
             [
                 "",
@@ -166,7 +175,7 @@ def examples(records, dest):
     for key, pairs in stages.items():
         print(
             key,
-            "paired",
+            "paired firings",
             len(shared),
             *[sum(pairs[i][model] for i in shared) for model in ("old", "candidate")],
         )
