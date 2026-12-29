@@ -84,7 +84,7 @@ def audit():
     return survey, rows
 
 
-def score(survey, rows, export):
+def score(survey, rows, export, *, partial=False):
     if export["version"] != 15 or export["id"] != survey:
         raise ValueError("Wrong questionnaire")
     answers = {r["mid"]: r for r in export["answers"]}
@@ -94,15 +94,20 @@ def score(survey, rows, export):
         a = answers.get(row["mid"])
         if not a or a["sid"] != row["sid"]:
             raise ValueError("Wrong mapset or difficulty")
-        if any(a[k] not in ("yes", "no", "unsure") for k in ("tech", "slider")):
-            raise ValueError("Unfinished survey or unknown rating")
+        if any(a[k] not in ("yes", "no", "unsure", None) for k in ("tech", "slider")):
+            raise ValueError("Unknown rating")
+    incomplete = sum(a["tech"] is None or a["slider"] is None for a in answers.values())
+    if incomplete and not partial:
+        raise ValueError("Unfinished survey. Use --partial to score only explicit answers.")
+    if incomplete:
+        print("Partial review | incomplete maps", incomplete, "of", len(rows))
     print("Tag | n | precision recall F1 F0.5 | FP FN")
     scores = []
     for key, name in (("tech", "Tech"), ("slider", "Slider Tech")):
         pairs = [
             (answers[r["mid"]][key] == "yes", r[key])
             for r in rows
-            if answers[r["mid"]][key] != "unsure"
+            if answers[r["mid"]][key] in ("yes", "no")
         ]
         metrics = recommendation_metrics(pairs)
         display = " ".join(f"{m:.1%}" if m is not None else "—" for m in metrics)
@@ -115,7 +120,10 @@ def score(survey, rows, export):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("answers", nargs="?", type=Path)
+    parser.add_argument(
+        "--partial", action="store_true", help="Allow blank ratings, excluding them per tag"
+    )
     args = parser.parse_args()
     survey, rows = audit()
     if args.answers:
-        score(survey, rows, json.loads(args.answers.read_bytes()))
+        score(survey, rows, json.loads(args.answers.read_bytes()), partial=args.partial)
