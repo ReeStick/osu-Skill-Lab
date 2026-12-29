@@ -37,6 +37,15 @@ DIGESTS = {
     "assigned": "128f412ee5e9c5235c4da9bd44a2efdd667aa8984878e7e1644e3b614fedd85b",
 }
 
+# Round 18 retired only the Tech slice. Keep round 17 immutable for replay.
+# The current registry covers both the 760 original sets and 20 new reserves.
+CURRENT = QA / "tech18"
+CURRENT_DIGESTS = {
+    "validation": "59e9a46b33573e284823570c3c136949286eb21e477c2967368144c3d00555ab",
+    "replacement": "b0242ea3e19276d52cd2a77409a85730d329fc98602aaf6cabe6f1e3e914bb07",
+    "assigned": "81433c8202073b1113c21fe41ef2c2fcdefe130c44e6e362e7308e9532d98b7f",
+}
+
 
 class Entry(TypedDict):
     tag: str
@@ -208,7 +217,7 @@ def registry(panels: dict[str, list[Entry]]) -> bytes:
 
 def check_external(batch: list[tuple[int, int, str]]) -> None:
     """Reject overlaps before inspecting an outside sample, e.g. tournament maps."""
-    keys = set(load(OUT / "assigned.json", DIGESTS["assigned"]))
+    keys = set(load(CURRENT / "assigned.json", CURRENT_DIGESTS["assigned"]))
     if any(keys & fingerprints(*item) for item in batch):
         raise ValueError("Batch overlaps assigned groups")
 
@@ -233,6 +242,8 @@ def verify() -> None:
     # Verify closed files as opaque bytes. Never show individual IDs or labels.
     for role in DIGESTS:
         checked(OUT / f"{role}.json", DIGESTS[role])
+    for role, expected in CURRENT_DIGESTS.items():
+        checked(CURRENT / f"{role}.json", expected)
 
 
 def development(role: str, tag: str) -> list[Entry]:
@@ -246,9 +257,9 @@ def development(role: str, tag: str) -> list[Entry]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", action="store_true", help="Materialize fixed metadata only")
+    parser.add_argument("--build", action="store_true", help="Recreate round 17 metadata only")
     if parser.parse_args().build:
         build()
     verify()
-    print("Presence only | groups per role", sum(QUOTAS.values()), "|", QUOTAS)
+    print("After round 18 | presence only | groups per role", sum(QUOTAS.values()), "|", QUOTAS)
     print("Recommendation validation unavailable | no independent yes/no panel")

@@ -66,12 +66,18 @@ def test_reader_rejects_closed_roles_and_changed_files(
         raw = sets.encode(rows)
         (tmp_path / f"{role}.json").write_bytes(raw)
         monkeypatch.setitem(sets.DIGESTS, role, hashlib.sha256(raw).hexdigest())
+    current = tmp_path / "current"
+    current.mkdir()
+    monkeypatch.setattr(sets, "CURRENT", current)
+    for role in sets.CURRENT_DIGESTS:
+        (current / f"{role}.json").write_bytes((tmp_path / f"{role}.json").read_bytes())
+        monkeypatch.setitem(sets.CURRENT_DIGESTS, role, sets.DIGESTS[role])
     for role in ("train", "test"):
         assert [r["tag"] for r in sets.development(role, "tech")] == ["tech"]
     for role in ("validation", "replacement", "unknown"):
         with pytest.raises(ValueError, match="Expected"):
             sets.development(role, "tech")
-    (tmp_path / "validation.json").write_bytes(b"[]")
+    (current / "validation.json").write_bytes(b"[]")
     with pytest.raises(ValueError, match="Unexpected snapshot"):
         sets.development("test", "tech")
 
@@ -81,12 +87,13 @@ def test_outside_sources_checked_without_reading_holdout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     panels = sets.split(*data(), QUOTAS)
+    panels["extra"] = [sets.Entry(tag="tech", pack="a", sid=40, mid=41, md5="e" * 32, sha256=None)]
     index = sets.registry(panels)
     (tmp_path / "assigned.json").write_bytes(index)
-    monkeypatch.setattr(sets, "OUT", tmp_path)
-    monkeypatch.setitem(sets.DIGESTS, "assigned", hashlib.sha256(index).hexdigest())
+    monkeypatch.setattr(sets, "CURRENT", tmp_path)
+    monkeypatch.setitem(sets.CURRENT_DIGESTS, "assigned", hashlib.sha256(index).hexdigest())
     sets.check_external([(50, 60, "c" * 32)])
-    for role in sets.ROLES:
+    for role in panels:
         row = panels[role][0]
         for item in ((row["sid"], 60, "c" * 32), (50, row["mid"], "c" * 32), (50, 60, row["md5"])):
             with pytest.raises(ValueError, match="overlaps"):
