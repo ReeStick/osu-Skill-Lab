@@ -66,6 +66,16 @@ uv run --locked osu-skill-lab inspect-tech "example.osu" --reference-dll $env:OS
 время в мс и признаки срабатывания. Расчёт экспериментальный, только NoMod,
 без записи в БД и изменений выдачи /lab.
 
+Флаг `--macro` добавляет к прежнему отчёту [сравнение Tech](docs/experiments/tech-16.md)
+на окнах из 25 голов. В `macro_tech` решение относится только к Tech.
+Примеры содержат границы фразы и её пика, признаки движения и отдельные
+оценки повторяемости ритма и формы. Доля сложности учитывает только
+прошедшие проверку центральные переходы.
+
+```powershell
+uv run --locked osu-skill-lab inspect-tech "example.osu" --macro --reference-dll $env:OSU_REFERENCE_DLL
+```
+
 ## Контракты
 
 - [Каталог и теги](docs/architecture/catalogue-segments.md)

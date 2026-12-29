@@ -95,7 +95,7 @@ class TechReport:
     slider_tech: TechResult
 
 
-def _step(t: Transition) -> tuple[float, float]:
+def jump_motion(t: Transition) -> tuple[float, float]:
     # The full onset interval overstates the time available after a slider.
     if t.from_kind == "slider":
         distance = t.engine.minimum_jump_distance_r50
@@ -115,6 +115,17 @@ def _changes(values: list[float], ratio: float, floor: float) -> int:
     return sum(max(a, b) >= max(floor, ratio * min(a, b)) for a, b in pairwise(values))
 
 
+def shaped_slider(slider: SliderTraversal, obj: GameplayObject) -> bool:
+    """Check a single span. An even repeat has zero chord regardless of curvature."""
+    speed = slider.traversal_velocity_radii_per_second or 0
+    chord = hypot(obj.end_x - obj.x, obj.end_y - obj.y) / obj.radius
+    return (
+        slider.path_length_radii >= RULE.slider_length
+        and speed >= RULE.shaped_speed
+        and (slider.span_count >= 2 or slider.path_length_radii >= RULE.path_chord_ratio * chord)
+    )
+
+
 def _window(
     i: int,
     steps: tuple[Transition, ...],
@@ -128,7 +139,7 @@ def _window(
         or any("spinner" in (t.from_kind, t.to_kind) for t in steps)
     ):
         return None
-    motion = [_step(t) for t in steps]
+    motion = [jump_motion(t) for t in steps]
     velocity = [v for _, v in motion]
     speed_changes = _changes(velocity, RULE.velocity_ratio, RULE.peak_velocity)
     spacing_changes = _changes([d for d, _ in motion], RULE.spacing_ratio, RULE.min_spacing)
@@ -159,13 +170,7 @@ def _window(
         if slider.path_length_radii < RULE.slider_length:
             continue
         fast += v >= RULE.slider_speed
-        obj = objects[slider.object_index]
-        chord = hypot(obj.end_x - obj.x, obj.end_y - obj.y) / obj.radius
-        # An even repeat returns to its head. A zero chord there says nothing about curvature.
-        if v >= RULE.shaped_speed and (
-            slider.span_count >= 2 or slider.path_length_radii >= RULE.path_chord_ratio * chord
-        ):
-            shaped += 1
+        shaped += shaped_slider(slider, objects[slider.object_index])
     varied = _changes(speeds, RULE.slider_speed_ratio, RULE.peak_velocity) > 0
     joint = (
         changes >= 2
@@ -259,6 +264,17 @@ def _configuration(game: GameplayReport) -> dict[str, object]:
     )
 
 
+def local_windows(game: GameplayReport, objects: tuple[GameplayObject, ...]) -> list[TechWindow]:
+    """Keep offsets in the original sequence, even across spinners and breaks."""
+    sliders = {s.object_index: s for s in game.sliders}
+    found = []
+    for i in range(len(game.transitions) - 3):
+        match = _window(i, game.transitions[i : i + 4], sliders, objects)
+        if match:
+            found.append(match)
+    return found
+
+
 def measure_tech(
     beatmap: ParsedBeatmap,
     objects: tuple[GameplayObject, ...],
@@ -276,6 +292,15 @@ def measure_tech(
         upstream_revision=upstream_revision,
         package_version=package_version,
     )
+    return summarize_tech(game, objects, profile, local_windows(game, objects))
+
+
+def summarize_tech(
+    game: GameplayReport,
+    objects: tuple[GameplayObject, ...],
+    profile: skill_difficulty.StrainProfile,
+    found: list[TechWindow],
+) -> TechReport:
     config = _configuration(game)
     identity = canonical_sha256(
         {"source_sha256": game.source_sha256, "configuration": config}
@@ -285,12 +310,6 @@ def measure_tech(
         empty = TechResult(False, 0.0, 0.0, 0, 0, ())
         return TechReport(game.source_sha256, identity, config, empty, empty)
     share = skill_difficulty.interval_shares(tuple(o.time_ms for o in objects), profile)
-    sliders = {s.object_index: s for s in game.sliders}
-    found = []
-    for i in range(len(game.transitions) - 3):
-        match = _window(i, game.transitions[i : i + 4], sliders, objects)
-        if match:
-            found.append(match)
     return TechReport(
         game.source_sha256,
         identity,

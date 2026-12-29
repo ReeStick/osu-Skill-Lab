@@ -114,6 +114,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     tech.add_argument("source", type=Path)
     tech.add_argument("--recursive", action="store_true")
     tech.add_argument("--reference-dll", type=Path, required=True)
+    tech.add_argument("--macro", action="store_true", help="Compare 25-head Tech at strain peaks")
     for command in (gameplay, segments, visual, official, candidates):
         command.add_argument("--mods", default="NM", help="Comma-separated EZ, HD, HR, DT, HT")
         command.add_argument("--clock-rate", type=float)
@@ -163,7 +164,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.command == "inspect-tech":
         return _inspect_osu(
-            source, recursive=args.recursive, reference_dll=args.reference_dll, tech=True
+            source,
+            recursive=args.recursive,
+            reference_dll=args.reference_dll,
+            tech=True,
+            macro=args.macro,
         )
     if args.command == "inspect-pattern-candidates":
         return _inspect_osu(
@@ -307,6 +312,7 @@ def _inspect_osu(
     playback: PlaybackContext = NOMOD,
     pattern_candidates: bool = False,
     tech: bool = False,
+    macro: bool = False,
 ) -> int:
     try:
         if source.is_dir():
@@ -339,7 +345,7 @@ def _inspect_osu(
             if tech and reference_dll is not None:
                 from osu_skill_lab.application.tech import inspect_tech
 
-                report = asdict(inspect_tech(data, beatmap, reference_dll))
+                report = asdict(inspect_tech(data, beatmap, reference_dll, macro=macro))
             elif pattern_candidates and reference_dll is not None:
                 from osu_skill_lab.analysis.pattern_candidates import measure_pattern_candidates
                 from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
