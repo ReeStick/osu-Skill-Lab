@@ -1,6 +1,7 @@
 # Текущие задачи
 
 Цель — надёжный поиск osu!standard v14 NoMod по основным скиллсетам.
+[Ход анализа тегов и обоснование решений](docs/tag-analysis.md) ·
 [Контракт](docs/architecture/catalogue-segments.md) · [Новые навыки](docs/architecture/skill-taxonomy.md) · [Аудит](docs/experiments/skill-audit.md) · [Devlog](docs/devlog/README.md).
 
 Главный критерий рекомендаций — **macro-F0.5** с приоритетом precision.
