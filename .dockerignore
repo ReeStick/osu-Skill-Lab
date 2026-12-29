@@ -7,4 +7,9 @@
 !alembic.ini
 !migrations/
 !migrations/**
+!tests/
+!tests/reference/
+!tests/reference/OsuReference.csproj
+!tests/reference/Program.cs
+!tests/reference/packages.lock.json
 **/__pycache__/

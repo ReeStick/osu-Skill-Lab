@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from osu_skill_lab.config import Settings
 from osu_skill_lab.infrastructure.database import Base
+from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult  # noqa: F401
 from osu_skill_lab.infrastructure.job_models import (  # noqa: F401
     AnalysisBatch,
     AnalysisJob,
@@ -26,6 +27,14 @@ from osu_skill_lab.infrastructure.models import (  # noqa: F401
     BeatmapInput,
     BeatmapSource,
     OsuBeatmapMatch,
+)
+from osu_skill_lab.infrastructure.performance_models import PerformanceResult  # noqa: F401
+from osu_skill_lab.infrastructure.segment_models import (  # noqa: F401
+    MapSkill,
+    MapSkillCoverage,
+    SegmentCandidate,
+    SegmentResult,
+    SegmentWindow,
 )
 
 config = context.config

@@ -13,6 +13,7 @@ from osu_skill_lab.infrastructure.hinamizawa import HinamizawaClient
 def service_for() -> tuple[MirrorImportService, AsyncMock, AsyncMock]:
     api = AsyncMock(spec=HinamizawaClient)
     analyses = AsyncMock(spec=AnalysisService)
+    analyses.segment_reference_dll = None
     service = MirrorImportService(cast(HinamizawaClient, api), cast(AnalysisService, analyses))
     return service, api, analyses
 
@@ -33,6 +34,7 @@ def test_import_capacity_configuration_is_validated(admitted: int, running: int)
 async def test_parallel_imports_release_slots_after_cancellation() -> None:
     api = AsyncMock(spec=HinamizawaClient)
     analyses = AsyncMock(spec=AnalysisService)
+    analyses.segment_reference_dll = None
     service = MirrorImportService(
         cast(HinamizawaClient, api),
         cast(AnalysisService, analyses),

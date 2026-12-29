@@ -3,7 +3,14 @@
 import hashlib
 import json
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
+from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot
+from osu_skill_lab.analysis.difficulty import (
+    DIFFICULTY_CONFIGURATION,
+    DifficultySnapshot,
+    canonical_sha256,
+)
 from osu_skill_lab.analysis.features import ALGORITHM_VERSION, BasicFeatures, extract_basic_features
 from osu_skill_lab.analysis.models import DifficultySettings, ParserLimits
 from osu_skill_lab.analysis.parser import PARSER_VERSION, BeatmapParseError, parse_osu
@@ -33,6 +40,8 @@ class PreparedAnalysis:
     configuration: dict[str, object]
     configuration_sha256: bytes
     features: BasicFeatures
+    engine_difficulty: DifficultySnapshot | None = None
+    segment_snapshot: SegmentSnapshot | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +67,33 @@ def pipeline_identity() -> tuple[str, str, bytes]:
     return ALGORITHM_VERSION, PARSER_VERSION, analysis_configuration()[1]
 
 
-def prepare_analysis(data: bytes) -> PreparedAnalysis | PreparationFailure:
+def full_pipeline_identity(
+    include_segments: bool = False, *, legacy: bool = False
+) -> tuple[str, str, bytes]:
+    config: dict[str, object] = {
+        "basic_configuration_sha256": analysis_configuration()[1].hex(),
+        "basic_algorithm_version": ALGORITHM_VERSION,
+        "difficulty": asdict(DIFFICULTY_CONFIGURATION),
+    }
+    if include_segments:
+        from osu_skill_lab.application.segment_preparation import segment_configuration
+
+        config["segments"] = segment_configuration(legacy)
+    return (
+        ("basic-difficulty-segments/1" if legacy else "basic-difficulty-segments/10")
+        if include_segments
+        else "basic-and-difficulty/1",
+        PARSER_VERSION,
+        canonical_sha256(config),
+    )
+
+
+def prepare_analysis(
+    data: bytes,
+    include_difficulty: bool = False,
+    segment_reference_dll: Path | None = None,
+    legacy_segments: bool = False,
+) -> PreparedAnalysis | PreparationFailure:
     """Snapshot bytes are temporary; neither bytes nor parsed object arrays are returned."""
     try:
         limits = ParserLimits()
@@ -77,6 +112,18 @@ def prepare_analysis(data: bytes) -> PreparedAnalysis | PreparationFailure:
                 "metadata_too_long", f"Metadata {name} exceeds {maximum} characters"
             )
     configuration, configuration_sha256 = analysis_configuration()
+    engine_difficulty = None
+    if include_difficulty:
+        from osu_skill_lab.infrastructure.difficulty_engine import calculate_difficulty
+
+        engine_difficulty = calculate_difficulty(data, beatmap)
+    segment_snapshot = None
+    if segment_reference_dll is not None:
+        from osu_skill_lab.application.segment_preparation import prepare_segments
+
+        segment_snapshot = prepare_segments(
+            data, beatmap, segment_reference_dll, legacy_segments, difficulty=engine_difficulty
+        )
     return PreparedAnalysis(
         bytes.fromhex(beatmap.source_sha256),
         hashlib.md5(data, usedforsecurity=False).digest(),
@@ -97,4 +144,6 @@ def prepare_analysis(data: bytes) -> PreparedAnalysis | PreparationFailure:
         configuration,
         configuration_sha256,
         extract_basic_features(beatmap),
+        engine_difficulty,
+        segment_snapshot,
     )

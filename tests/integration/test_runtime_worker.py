@@ -136,7 +136,11 @@ async def test_workers_with_different_capacities_share_queue_and_persist_results
                 ) -> Callable[..., Awaitable[SaveAnalysisOutcome]]:
 
                     async def analyze(
-                        chunks: AsyncIterable[bytes], *, source: SourceReceipt | None = None
+                        chunks: AsyncIterable[bytes],
+                        *,
+                        source: SourceReceipt | None = None,
+                        include_difficulty: bool = True,
+                        include_segments: bool | None = None,
                     ) -> SaveAnalysisOutcome:
                         active[slot] += 1
                         peaks[slot] = max(peaks[slot], active[slot])
@@ -144,7 +148,12 @@ async def test_workers_with_different_capacities_share_queue_and_persist_results
                             all_full.set()
                         try:
                             await release.wait()
-                            return await method(chunks, source=source)
+                            return await method(
+                                chunks,
+                                source=source,
+                                include_difficulty=include_difficulty,
+                                include_segments=include_segments,
+                            )
                         finally:
                             active[slot] -= 1
 
@@ -218,14 +227,23 @@ async def test_parallel_importer_deduplicates_same_id_without_serializing_other_
     entries: list[int] = []
 
     async def analyze(
-        chunks: AsyncIterable[bytes], *, source: SourceReceipt | None = None
+        chunks: AsyncIterable[bytes],
+        *,
+        source: SourceReceipt | None = None,
+        include_difficulty: bool = True,
+        include_segments: bool | None = None,
     ) -> SaveAnalysisOutcome:
         assert source is not None
         entries.append(source.requested_beatmap_id)
         if len(entries) == 2:
             both_started.set()
         await release.wait()
-        return await original(chunks, source=source)
+        return await original(
+            chunks,
+            source=source,
+            include_difficulty=include_difficulty,
+            include_segments=include_segments,
+        )
 
     monkeypatch.setattr(service, "analyze_stream", analyze)
     importer = MirrorImportService(api, service, max_in_flight=3, max_concurrent=2)

@@ -1,35 +1,31 @@
-# Тестовые данные
-
-Unit-тесты создают маленькие синтетические `.osz` в `tmp_path`. Для них не нужны
-загрузки, реальные карты или доступ к osu! API. Интеграционные тесты БД описаны
-в корневом README и не используют локальный корпус.
-
-`unlabeled_osu_maps/` — необязательный, игнорируемый Git каталог реальных `.osz`,
-предоставленных владельцем для ручных проверок. Это не размеченный датасет:
-из него нельзя делать выводы о качестве skill/slot classification. Карты, аудио,
-изображения и manifests не включаются в коммиты.
+# Проверка
 
 ```powershell
-uv run --locked osu-skill-lab extract-osz tests/unlabeled_osu_maps
+uv run --locked pytest
+node --test tests/web/*.test.mjs
 ```
 
-Извлечённые `.osu` и manifests находятся в игнорируемом `data/unpacked_osu_maps/`.
-Контракт и ограничения: [local-import](../docs/architecture/local-import.md).
+Интеграционные тесты требуют PostgreSQL `OSU_LAB_TEST_DATABASE_URL` с
+суффиксом _test; схема создаётся и удаляется тестом. RabbitMQ delivery
+тесты требуют OSU_LAB_TEST_RABBITMQ_URL. Для тестов geometry укажите
+OSU_REFERENCE_DLL. [Сборка reference](reference/README.md).
 
-`fixtures/analytic-v14.osu` — созданный в проекте синтетический пример с circles,
-slider и spinner, tempo/SV points и ссылками на несуществующие медиа. Реальные
-assets не нужны; ignored поля намеренно могут содержать неигровые значения.
-Тестируется аналитический reader, не полная валидация client-формата.
+Browser smoke (Playwright установлен в отдельном node_modules, NODE_PATH
+указывает туда):
 
 ```powershell
-uv run --locked osu-skill-lab inspect-osu tests/fixtures/analytic-v14.osu
-uv run --locked osu-skill-lab inspect-osu data/unpacked_osu_maps --recursive
+node tests/web/catalogue-browser.cjs
 ```
 
-Сводки реальных карт остаются в `data/`; CI запускает только синтетические случаи.
+Проверка с живым сервисом описана в [README](../README.md).
 
-Workbench: `tests/unit/test_lab.py`, `tests/integration/test_lab.py`,
-`node --test tests/web/score-core.test.mjs` (Node 22+ только для разработки/CI).
-Python/JS parity test использует Node при наличии; без Node он skip.
-PostgreSQL tests проверяют labels/optimistic conflict, версии, настоящий CPU train,
-model lineage и повреждённый artifact; синтетические labels не записываются в dev БД.
+`unlabeled_osu_maps/` — пользовательские локальные .osz, не размеченный корпус.
+`osu-skill-lab extract-osz tests/unlabeled_osu_maps` извлекает .osu в
+игнорируемый data/unpacked_osu_maps. Не удалять или коммитить карты.
+Дополнительные локальные .osu с NoMod SR > 5 находятся в
+`data/unpacked_osu_maps/local-songs-gt5/`. `manifest.jsonl` хранит SHA-256,
+SR, заявленные ID и группы наборов; `selection-summary.json` — параметры
+калькулятора и итоги отбора. Для анализа нового корпуса отдельно укажите
+этот каталог с `--recursive`. До калибровки разделяйте карты по `mapset_group`.
+`fixtures/analytic-v14.osu` — синтетический fixture. Контрольные примеры
+`tests.reference.skill_controls` проверяют все восемь типов с pinned reference.

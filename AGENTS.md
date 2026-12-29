@@ -1,156 +1,58 @@
-# Инструкции для работы над osu! Skill Lab
+# osu! Skill Lab
 
-## Сначала восстановить контекст
+## Работа над проектом
 
-Прочитайте этот файл, `TASKS.md`, `ROADMAP.md`, релевантные документы в
-`docs/architecture/`, ADR и последнюю запись devlog. Проверьте `git status` и
-последние коммиты. Не перезаписывайте чужую незавершённую работу.
+Начинайте с `TASKS.md`, `ROADMAP.md`, git status и последних коммитов. Читайте
+только относящиеся к задаче архитектурные контракты и последнюю запись devlog.
+Старые исследовательские отчёты и workbench доступны в Git до 061cb07;
+подробная прежняя документация и ADR — в 1dd3b32.
+Не перезаписывайте изменения владельца.
 
-## Назначение и ограничения
+Цель — каталог osu!standard v14 NoMod с поиском по основным скиллсетам, SR, AR,
+OD и объяснимой карточкой. `/lab` — основной пользовательский сценарий.
+Паттерн содержит ≥5 последовательных кругов/голов слайдеров. Главные теги
+выбираются по доле сложности ≥10% и разрыву до лидера ≤10 п.п.; доля нот
+сохраняется для диагностики. Детали и версии —
+[контракт](docs/architecture/catalogue-segments.md). Разметку, ML и обмен
+коллекциями удалили по согласованию владельца.
 
-Сервис анализирует osu!standard. Разделяйте измеряемые признаки, эвристический
-skill profile и контекстные турнирные слоты; difficulty и PP — отдельные величины.
-Текущий объём определяется `TASKS.md`. Не переходите к следующему milestone,
-пока не выполнены критерии текущего или владелец явно не изменил объём.
+Определения сверяйте с official difficulty/performance code и профильными
+обсуждениями разработчиков PP. Голоса за gameplay-теги служат только выбором
+кандидатов. Обсуждения номинаций и верификации карт исключены. Проверяйте
+положительные примеры, контрпримеры и локальные измерения независимо от детектора.
+Теги эвристические, difficulty и score-dependent PP имеют отдельные контракты.
 
-Модульный монолит, `src/osu_skill_lab`. HTTP — в `api/`, внешние адаптеры —
-в `infrastructure/`. Добавляйте `domain/`, `application/`, `analysis/`, `workers/`
-по мере появления работающего кода. Алгоритмы не зависят от FastAPI и ORM.
-Длительные CPU-расчёты не выполняются в event loop HTTP. Версионируйте
-алгоритмы, параметры и входные данные; не выдавайте эвристики за измерения.
+## Архитектура и ограничения
 
-Reader `.osu` целевой: metadata/settings, timing points и hit objects.
-Медиа, storyboard и hitsounds не входят в его назначение. Не расширяйте его
-до полного игрового decoder без отдельного сценария. Сырой input и effective
-gameplay values различаются; контракт в `docs/architecture/osu-parser.md`.
+Модульный монолит `src/osu_skill_lab`. Алгоритмы в analysis, use cases в
+application, HTTP в api, IO/ORM в infrastructure. CPU-работа в отдельных процессах,
+batch jobs в существующей очереди. Не расширяйте инфраструктуру без сценария.
 
-Входные байты и массивы объектов нужны только на время расчёта. HTTP сейчас
-обрабатывает `.osu` в RAM, без файлов; в PostgreSQL сохраняются fingerprint
-входа, ограниченная metadata и versioned scalar results. Не добавляйте
-постоянное хранение исходников/объектов без нового сценария. Малый JSONB —
-только конфигурация; признаки — типизированные столбцы. IDs файла считаются
-непроверенными claims до сверки с внешним источником. См. ADR-0003 и database.md.
-Локальный исследовательский корпус `tests/unlabeled_osu_maps` и результаты
-offline extraction принадлежат пользователю; сервис не должен удалять их
-как свои временные upload-файлы.
+- PostgreSQL, Alembic, явные транзакции. Версии алгоритмов, конфигураций и точные
+  входные checksum обязательны. Старые расчёты и миграции сохраняются.
+- Сырые .osu и массивы объектов только в RAM. Числовые признаки в типизированных
+  столбцах, малый JSONB для конфигурации. Не расширять reader до полного decoder.
+- ID из файла — claim. Official сверка по checksum через verify-osu; зеркало
+  выбирается явно, его metadata не подменяют official.
+- Пользовательские файлы, локальный корпус `tests/unlabeled_osu_maps`,
+  `data/unpacked_osu_maps`, volumes и artifacts не удалять. Не коммитить
+  исходные карты, credentials, реальные пользовательские данные.
+- При изменении difficulty engine проверить upstream revision, binding,
+  совместимость и advisories. Сохранить separate PP snapshots. См. current-engine.md.
+- Перед удалением Docker image проверить ID, принадлежность проекту и ссылки
+  всех контейнеров. Сохранить рабочий образ и один предыдущий для отката.
+  Только адресное удаление без force/prune.
 
-При выборе метрик сначала сверяйтесь с официальным difficulty/performance code
-и релизами osu!, затем с поддерживаемой ревизией выбранного port/binding.
-Difficulty, score-dependent pp и будущие собственные признаки имеют отдельные
-контракты. Версия wrapper не заменяет engine/upstream revision; обновление
-вычислителя не перезаписывает старые результаты. План семейства/adapter/schema
-versions и расширения столбцов — `docs/architecture/metric-evolution.md`, ADR-0004.
-Этот контракт пока проектный: перед первым внешним расчётом реализуйте его
-provenance/identity в коде и миграции, не назначайте выдуманные версии API-данным.
+## Проверки и результат
 
-M3 учитывает отдельный каталог versioned tag definitions/bundles и assignments:
-новый тег не требует столбца, новые числовые признаки остаются типизированными.
-Rule/model outputs не смешиваются с measurements/skill profile/турнирными слотами.
-Архитектурный ориентир — 30 s processing wall time от готового input до commit,
-мягкий, не hard timeout; queue/acquisition и полная latency измеряются отдельно.
-GPU — будущая capability отдельных stages после профилирования, не обязательная
-зависимость CPU-сервиса. Контракт пока проектный: `docs/architecture/tag-pipeline.md`,
-ADR-0008. Не создавать пустой framework/DDL или объявлять ML/GPU работающими заранее.
-Первый runtime срез использует общую очередь M2 и configurable CPU worker:
-`OSU_LAB_WORKER_CONCURRENCY=1..32` (default 1), CLI `worker --concurrency N`.
-Capacity согласована с prefetch/import/CPU slots; provider budget остаётся общим.
-Engine/tag/GPU ещё не подключены. См. `docs/architecture/runtime-workers.md`, ADR-0009.
+Команды запуска и тестов — в README. При изменении зависимости обновить uv.lock,
+проверить uv sync --locked. Целевые unit/integration тесты и browser smoke при
+изменении UI, PostgreSQL вместо SQLite. Тестовая БД с суффиксом _test. RabbitMQ
+проверяется при заданной OSU_LAB_TEST_RABBITMQ_URL. Не печатать .env/OAuth/config
+с секретами. На Windows проверить PATH, Git установлен в Program Files,
+uv может быть в .tools/Scripts, cache/install dirs внутри .tools.
 
-Владелец согласовал ранний M4 workbench `/lab`: append-only human labels,
-immutable tag definitions/rules и logistic baseline на basic-raw features.
-Это отдельный сценарий от автоматических M3 tag providers; M3/M4 не закрыты.
-Предпросмотр работает в browser Web Worker, train — отдельный CPU process,
-один admission slot/API process, не durable training queue. Не превращать
-прогнозы/unsure/unreviewed в ручные negative labels. Контрольные set groups
-исключены из train; interactive control не является final test.
-`0006_label_lab` хранит scalar metadata/lineage и bounded rule JSONB config;
-малые неисполняемые model artifacts — в отдельном каталоге/Compose volume,
-не карты/feature matrices. См. `docs/architecture/label-workbench.md`, ADR-0010.
-
-osu! API сверка явная: `POST /analyses/{id}/verify-osu`. Lookup отправляет только
-checksum; file IDs не являются fallback. Выбранная metadata хранится отдельно
-в `osu_beatmap_matches`, статус `checksum_match` означает наблюдение MD5 на
-`fetched_at`, не гарантию текущей редакции. Claims и features не обновляются.
-`OSU_LAB_OSU_CLIENT_ID/SECRET` опциональны вместе; не печатайте credentials,
-OAuth responses или `docker compose config` с секретами. Нет eager OAuth на старте.
-Лимиты official HTTP/cache действуют на один процесс: перед масштабированием
-verify-osu нужен общий бюджет запросов. Hinamizawa использует общий PostgreSQL
-pacing/cooldown для API/workers. Контракт: `docs/architecture/osu-api.md`.
-
-Первый прикладной сценарий M2 — batch import через явно выбранные sources.
-Проект: `docs/architecture/batch-import.md`, ADR-0006. Mirror metadata/download
-не подменяют официальный `verify-osu`; бюджеты/cooldowns источников отдельные.
-Первый срез уже работает: `POST /imports/hinamizawa/{id}`, один HTTP import с
-ожиданием результата, source observations в `beatmap_sources`.
-Batch уже работает: POST/GET `/analysis-batches`, Idempotency-Key UUID, per-item
-states/cancel, PostgreSQL outbox/leases, RabbitMQ dispatcher и worker. Raw bytes
-только RAM; retry повторяет GET с observed SHA-256 pin. Disk staging не создаётся.
-Контракты: `docs/architecture/batch-processing.md`, ADR-0007. Автоматического
-official→mirror fallback нет; sources по-прежнему выбираются явно.
-
-## Команды из корня
-
-```text
-uv sync --locked
-docker compose up -d --wait db
-uv run --locked alembic upgrade head
-uv run --locked uvicorn osu_skill_lab.main:create_app --factory --reload
-uv run --locked ruff check .
-uv run --locked ruff format --check .
-uv run --locked mypy
-uv run --locked pytest
-uv run --locked osu-skill-lab extract-osz tests/unlabeled_osu_maps
-uv run --locked osu-skill-lab inspect-osu data/unpacked_osu_maps --recursive
-docker compose up --build --wait api dispatcher worker
-```
-
-Сначала скопируйте `.env.example` в `.env`, если файла ещё нет. Не затирайте
-существующий `.env`. Интеграционные тесты требуют переменную процесса
-`OSU_LAB_TEST_DATABASE_URL`, БД с суффиксом `_test`, права создания схем;
-инструкция в README. Без переменной они skip, это не проверка PostgreSQL.
-RabbitMQ delivery tests дополнительно требуют `OSU_LAB_TEST_RABBITMQ_URL`;
-без неё соответствующие проверки skip, это не проверка broker.
-
-В исходной среде Windows `git.exe` доступен по
-`C:\Program Files\Git\cmd\git.exe`, но отсутствовал в PATH. Вспомогательный uv
-установлен в `.tools/Scripts/uv.exe`; `.tools` игнорируется и не является частью сборки.
-При использовании этого uv задавайте `UV_CACHE_DIR=.tools/uv-cache` и
-`UV_PYTHON_INSTALL_DIR=.tools/python` (абсолютные пути относительно корня).
-Проверьте актуальность этих сведений: среда может измениться.
-
-## Очистка Docker-образов
-
-После успешной пересборки и проверки запуска удаляйте устаревшие образы этого
-проекта, чтобы они не накапливались на диске. Перед удалением проверяйте image ID,
-принадлежность проекту и ссылки из всех контейнеров, включая остановленные.
-Сохраняйте образы, используемые API/dispatcher/worker и другими контейнерами,
-а также один предыдущий рабочий образ для отката. При неудачной сборке или
-неподтверждённом запуске рабочие образы не удаляйте.
-
-Очистка должна быть адресной: только проверенные ненужные image IDs этого проекта,
-без принудительного удаления. Не применяйте глобальный prune и не удаляйте чужие
-образы, контейнеры или volumes. PostgreSQL, RabbitMQ, model artifacts и
-пользовательские данные не входят в очистку образов. Фактически удалённые образы
-и недоступные проверки отмечайте в devlog соответствующего этапа.
-
-## Дисциплина изменений
-
-- Выполняйте небольшой законченный объём, объясняйте существенные компромиссы.
-- Пишите осмысленные тесты поведения; для БД используйте PostgreSQL.
-- В локальных проверках запускайте тесты затронутых модулей и сценариев.
-  Не повторяйте независимые неизменённые unit-тесты при настройке `.env`
-  или изменениях документации. Полный прогон нужен при обоснованных сквозных
-  изменениях или в CI; живую проверку интеграции проводите целевым сценарием.
-- Миграции — Alembic, транзакции завершаются явно в use case; не добавляйте
-  `create_all()` на старте и не выполняйте автоматический commit в зависимости HTTP.
-- Обновляйте `uv.lock` при изменении зависимостей; проверяйте `uv sync --locked`.
-- После существенного этапа обязательны devlog, `TASKS.md`, при необходимости
-  CHANGELOG, milestone и ADR. Пишите реальные команды и результаты, включая
-  ошибки и недоступные проверки. Никогда не выдумывайте успешные проверки,
-  эксперименты, метрики качества или подтверждённые гипотезы.
-- Devlog описывает процесс, CHANGELOG — возможности продукта. Исследования
-  оформляются в `docs/experiments/` с baseline, данными и ограничениями.
-- Секреты, токены, реальные загруженные карты и персональные данные не коммитить.
-  Синтетические небольшие fixtures допустимы. Не доверять входным путям и именам.
-- Делайте небольшие осмысленные локальные коммиты. Push и публикация требуют
-  разрешения пользователя. Не меняйте Git identity без согласования.
+После этапа обновлять открытые TASKS, CHANGELOG при изменении продукта и краткий devlog.
+Фиксировать команды, реальные результаты и ограничения. Показывать конкретную
+карту, поведение до/после и охват каталога. Делать небольшие локальные коммиты.
+Push и публикация только с разрешения владельца.

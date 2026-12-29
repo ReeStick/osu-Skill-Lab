@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata
+from osu_skill_lab.analysis.difficulty import DifficultySnapshot
 from osu_skill_lab.analysis.features import BasicFeatures
 from osu_skill_lab.analysis.models import DifficultySettings
 from osu_skill_lab.application.osu_metadata import OsuMetadata
@@ -41,6 +43,8 @@ class AnalysisRecord:
     stack_leniency: float
     features: BasicFeatures
     created_at: datetime
+    difficulty_snapshots: tuple[DifficultySnapshot, ...] = ()
+    segment_snapshots: tuple[SegmentMetadata, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

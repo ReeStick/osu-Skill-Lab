@@ -6,11 +6,14 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import LargeBinary, func, inspect, select
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from osu_skill_lab.analysis.difficulty import difficulty_identity
 from osu_skill_lab.application.contracts import SaveAnalysisOutcome
 from osu_skill_lab.application.preparation import PreparedAnalysis, prepare_analysis
 from osu_skill_lab.infrastructure.analysis_repository import (
@@ -73,6 +76,80 @@ async def counts(sessions: async_sessionmaker[AsyncSession]) -> tuple[int, int]:
         results = await session.scalar(select(func.count()).select_from(AnalysisResult))
     assert inputs is not None and results is not None
     return inputs, results
+
+
+async def test_difficulty_versions_have_independent_identity(
+    sessions: async_sessionmaker[AsyncSession], candidate: PreparedAnalysis, source_data: bytes
+) -> None:
+    basic = await persist(sessions, candidate)
+    assert basic.record.difficulty_snapshots == ()
+    extended = prepare_analysis(source_data, True)
+    assert isinstance(extended, PreparedAnalysis)
+    assert extended.engine_difficulty is not None
+    results = await asyncio.gather(persist(sessions, extended), persist(sessions, extended))
+    assert sum(result.created for result in results) == 1
+    assert all(result.record.id == basic.record.id for result in results)
+    assert results[0].record.difficulty_snapshots == results[1].record.difficulty_snapshots
+    snapshot = results[0].record.difficulty_snapshots[0]
+    next_config = replace(snapshot.configuration, adapter_version="test/2")
+    next_snapshot = replace(
+        snapshot,
+        configuration=next_config,
+        identity_sha256=difficulty_identity(
+            candidate.source_sha256.hex(), candidate.parser_version, next_config
+        ),
+    )
+    updated = await persist(sessions, replace(extended, engine_difficulty=next_snapshot))
+    assert updated.record.difficulty_snapshots == (snapshot, next_snapshot)
+    assert await counts(sessions) == (1, 1)
+
+
+async def test_successful_snapshot_is_immutable_and_failed_attempt_recovers(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    data = (
+        b"osu file format v14\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\n"
+        b"OverallDifficulty:8\nSliderMultiplier:1.4\nSliderTickRate:1\n"
+        b"[TimingPoints]\n0,500,4,0,0,100,1,0\n"
+        b"[HitObjects]\n100,100,1000,1,0\n200,100,1150,1,0\n300,100,1300,1,0\n"
+    )
+    extended = prepare_analysis(data, True)
+    assert isinstance(extended, PreparedAnalysis)
+    snapshot = extended.engine_difficulty
+    assert snapshot is not None and snapshot.status == "complete"
+    failed = replace(snapshot, status="failed", error_code="test_failure", values=None)
+    first = await persist(sessions, replace(extended, engine_difficulty=failed))
+    assert first.record.difficulty_snapshots == (failed,)
+    success = await persist(sessions, extended)
+    assert success.created and success.record.id == first.record.id
+    assert success.record.difficulty_snapshots == (snapshot,)
+    repeat = await persist(sessions, replace(extended, engine_difficulty=failed))
+    assert not repeat.created and repeat.record == success.record
+
+
+async def test_existing_basic_analysis_survives_difficulty_migration(
+    schema_engine: AsyncEngine, candidate: PreparedAnalysis
+) -> None:
+    config = Config(str(FIXTURE.parents[2] / "alembic.ini"))
+
+    def migrate(connection: object, target: str) -> None:
+        config.attributes["connection"] = connection
+        command.upgrade(config, target)
+
+    async with schema_engine.begin() as connection:
+        await connection.run_sync(migrate, "head")
+    sessions = async_sessionmaker(schema_engine, expire_on_commit=False)
+    original = await persist(sessions, candidate)
+
+    def downgrade(connection: object) -> None:
+        config.attributes["connection"] = connection
+        command.downgrade(config, "0006_label_lab")
+
+    async with schema_engine.begin() as connection:
+        await connection.run_sync(downgrade)
+        await connection.run_sync(migrate, "head")
+    async with sessions() as session:
+        assert await get_analysis(session, original.record.id) == original.record
 
 
 async def test_roundtrip_and_repeat_preserve_immutable_input_metadata(
@@ -291,6 +368,13 @@ async def test_actual_schema_has_only_digest_bytes_and_configuration_json(
                     "analysis_results",
                     "osu_beatmap_matches",
                     "beatmap_sources",
+                    "difficulty_snapshots",
+                    "performance_snapshots",
+                    "segment_snapshots",
+                    "segment_windows",
+                    "segment_candidates",
+                    "map_skills",
+                    "map_skill_coverage",
                     "analysis_batches",
                     "analysis_jobs",
                     "provider_budgets",
@@ -329,6 +413,10 @@ async def test_actual_schema_has_only_digest_bytes_and_configuration_json(
         ("analysis_results", "configuration_sha256"),
         ("osu_beatmap_matches", "source_md5"),
         ("beatmap_sources", "metadata_md5"),
+        ("difficulty_snapshots", "identity_sha256"),
+        ("performance_snapshots", "identity_sha256"),
+        ("segment_snapshots", "identity_sha256"),
+        ("segment_snapshots", "configuration_sha256"),
         ("analysis_batches", "request_sha256"),
         ("analysis_batches", "configuration_sha256"),
         ("analysis_jobs", "expected_sha256"),
@@ -338,4 +426,9 @@ async def test_actual_schema_has_only_digest_bytes_and_configuration_json(
         ("lab_models", "artifact_sha256"),
         ("lab_models", "training_sha256"),
     }
-    assert json_columns == {("analysis_results", "configuration"), ("lab_rules", "specification")}
+    assert json_columns == {
+        ("analysis_results", "configuration"),
+        ("lab_rules", "specification"),
+        ("difficulty_snapshots", "configuration"),
+        ("segment_snapshots", "configuration"),
+    }

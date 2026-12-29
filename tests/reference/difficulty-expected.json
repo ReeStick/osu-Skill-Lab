@@ -1,0 +1,62 @@
+{
+  "empty": {
+    "sha256": "d314bf1fe8f3cc7dfc8f56a4cda6736b82d28a5eb692ee6541db97fd5e1c3048",
+    "version": 20250306,
+    "stars": 0,
+    "aim": 0,
+    "speed": 0,
+    "flashlight": 0,
+    "slider_factor": 0,
+    "max_combo": 0
+  },
+  "circle": {
+    "sha256": "f2b61d86974ec80e48d7da22d086ab76603dc969f913e0170f1381566b80518e",
+    "version": 20250306,
+    "stars": 0.13841532030395723,
+    "aim": 0,
+    "speed": 0,
+    "flashlight": 0,
+    "slider_factor": 1,
+    "max_combo": 1
+  },
+  "series": {
+    "sha256": "6366b6dce5e44aabc12e742aded482fca94dfb94dc05730ec35a01731caa4b23",
+    "version": 20250306,
+    "stars": 1.3911021398429775,
+    "aim": 0.47868634068508814,
+    "speed": 0.7898754822278953,
+    "flashlight": 0,
+    "slider_factor": 1,
+    "max_combo": 12
+  },
+  "jumps": {
+    "sha256": "ad7cf2a683b250c8841aefa5116c9b2ff41dd4dfa7f928c2afa1b252d751d1d4",
+    "version": 20250306,
+    "stars": 2.9269836659869,
+    "aim": 1.652414658986386,
+    "speed": 1.0532109748571574,
+    "flashlight": 0,
+    "slider_factor": 1,
+    "max_combo": 12
+  },
+  "slider": {
+    "sha256": "10b273bf04687767f19b49f34a839b2a2fbba62cc3c610afdd243dd61e13d599",
+    "version": 20250306,
+    "stars": 0.13841532030395723,
+    "aim": 0,
+    "speed": 0,
+    "flashlight": 0,
+    "slider_factor": 1,
+    "max_combo": 3
+  },
+  "slider_transition": {
+    "sha256": "8ffb1e93a988da7eef217ca12427af1c29355bb0ec85745a3f27dc6db9a2626b",
+    "version": 20250306,
+    "stars": 0.6405134785993658,
+    "aim": 0.29375552664989923,
+    "speed": 0.3282995228224562,
+    "flashlight": 0,
+    "slider_factor": 1,
+    "max_combo": 5
+  }
+}

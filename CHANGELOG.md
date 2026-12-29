@@ -1,42 +1,23 @@
 # Changelog
 
-Здесь отражаются возможности продукта. Процесс разработки — в `docs/devlog/`.
-
 ## Unreleased
 
-### Added
+- Флаг `inspect-tech --macro` добавляет оценку Tech на пиках сложности
+  с контекстом из 25 голов. Вывод без флага и Slider Tech сохранены.
+- Команда `inspect-tech` для локального анализа Tech и Slider Tech в v14
+  NoMod. Показывает доли сложности и нот, примеры и сигналы для каждого
+  кандидата. Состав основных тегов каталога сохранён.
+- /lab: каталог, фильтры SR/AR/OD и навыков, объяснимые таймкоды,
+  импорт по ID/файлу, checksum-verified preview, сравнение версий.
+- Удалены разметка, редактор правил, ML, коллекции и /lab/research.
+  Исторические таблицы и миграции сохранены.
+- Классификация v1→v2→v3: 20% нот → лидеры 10%/10 п.п. →
+  доля сложности Aim/Speed, note coverage сохранён (0011–0013).
+- Pattern v5/v6: медленные широкие jumps и относительные cut peaks.
+  v7: Spaced Streams от пяти голов внутри длинного Stream.
+  v8: общая ось Linear Jumps, отклонение (0014).
+  v9: пятинотный cut peak на границе регулярной серии.
+  339/339 актуальных карт на 26.12.2026.
 
-- Два вида `/lab`: аналитика с локальными вкладами метрик и мини-гистограммами,
-  отдельная разметка нескольких тегов кликом/drag-and-drop, выбор difficulty справа.
-- Светлая и спокойная тёмная темы; настройки и обучение свёрнуты, сохранённая
-  совместимая версия правила/порога восстанавливается при загрузке.
-- Локальный `/lab`: ручная разметка тегов, история/undo, контрольная выборка,
-  ползунки правила, версии и быстрый Web Worker preview без повторного анализа карт.
-- Обучаемый logistic baseline в отдельном CPU-процессе, train-only preprocessing,
-  исключение контрольных сетов, immutable model artifacts и lineage до label events.
-- Migration `0006_label_lab` и отдельный Compose volume для JSON artifacts моделей.
-- Worker concurrency 1..32 через env/CLI: общая runtime queue, bounded consumer
-  prefetch, параллельные imports/CPU slots и возврат unacked jobs при остановке.
-- Долговечные пакеты `POST/GET /analysis-batches`, Idempotency-Key, per-item status,
-  checksum pins и cancel; RabbitMQ dispatcher/worker с leases и ограниченными retry.
-- Общий Hinamizawa pacing/cooldown в PostgreSQL, RAM-only input с SHA pin на retry.
-- Hinamizawa metadata batch adapter и `POST /imports/hinamizawa/{beatmap_id}`:
-  raw download с checksum/SHA pin, независимая provenance, cache и source limits.
-- Явная сверка сохранённого анализа с osu! API: OAuth public lookup по checksum,
-  отдельная metadata, статус `checksum_match`, cache/rate limits и сетевые ошибки.
-- REST-анализ `.osu`: `POST /analyses`, чтение результата и список с пагинацией.
-- 22 базовых scalar features: counts, red BPM, start span, интервалы и raw
-  расстояния heads с математическим контрактом `basic-raw/1`.
-- Компактные PostgreSQL metadata/results, версии и checksums; атомарная
-  дедупликация повторных и конкурентных сохранений.
-- Ограниченная обработка входа в RAM и CPU-процессах, без сохранения файлов;
-  контролируемые ошибки размера, формата, перегрузки и доступности.
-- Аналитический reader osu!standard v14: difficulty settings, timing points,
-  circles/sliders/spinners и CLI `inspect-osu` с JSON-сводками и ошибками по строкам.
-- Offline CLI `osu-skill-lab extract-osz`: ограниченное извлечение `.osu`,
-  checksums и manifest, повторная проверка без перезаписи существующих результатов.
-- Основа API с `GET /health/live`, `GET /health/ready`, OpenAPI и Swagger UI.
-- Валидируемые настройки окружения, async-пул PostgreSQL и управление сессиями.
-- Alembic baseline, локальный Docker Compose и отдельный запуск миграций.
-- Проверки качества, тесты и CI для Python 3.12 и PostgreSQL.
-- Документация архитектуры, ADR, roadmap и постоянный журнал разработки.
+[Измерения](docs/experiments/skill-audit.md) · [Проверки](docs/devlog/README.md).
+История прежних изменений — Git.

@@ -14,14 +14,12 @@ from osu_skill_lab.api.lab import ASSETS
 from osu_skill_lab.api.lab import router as lab_router
 from osu_skill_lab.api.osu import router as osu_router
 from osu_skill_lab.application.batches import BatchService
-from osu_skill_lab.application.lab_service import LabService
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.osu_verification import OsuVerificationService
 from osu_skill_lab.application.service import AnalysisService
 from osu_skill_lab.config import Settings
 from osu_skill_lab.infrastructure.database import Database
 from osu_skill_lab.infrastructure.hinamizawa import HinamizawaClient
-from osu_skill_lab.infrastructure.model_artifacts import ModelArtifactStore
 from osu_skill_lab.infrastructure.osu_api import OsuApiClient
 from osu_skill_lab.infrastructure.provider_budget import PostgresMirrorBudget
 
@@ -33,12 +31,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         database = Database(configuration)
         executor = ProcessPoolExecutor(max_workers=2)
-        training_executor = ProcessPoolExecutor(max_workers=1)
         app.state.database = database
-        app.state.analysis_service = AnalysisService(database, executor, max_in_flight=2)
-        app.state.batch_service = BatchService(database)
-        app.state.lab_service = LabService(
-            database, training_executor, ModelArtifactStore(configuration.model_artifact_directory)
+        app.state.analysis_service = AnalysisService(
+            database,
+            executor,
+            max_in_flight=2,
+            segment_reference_dll=configuration.segment_reference_dll,
+        )
+        app.state.batch_service = BatchService(
+            database, include_segments=configuration.segment_reference_dll is not None
         )
         osu_api = OsuApiClient(configuration)
         mirror = HinamizawaClient(
@@ -61,12 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             try:
-                try:
-                    await asyncio.to_thread(
-                        training_executor.shutdown, wait=True, cancel_futures=True
-                    )
-                finally:
-                    await asyncio.to_thread(executor.shutdown, wait=True, cancel_futures=True)
+                await asyncio.to_thread(executor.shutdown, wait=True, cancel_futures=True)
             finally:
                 try:
                     try:

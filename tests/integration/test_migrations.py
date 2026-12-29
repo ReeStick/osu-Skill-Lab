@@ -34,13 +34,20 @@ def exercise_migrations(connection: Connection) -> None:
         "analysis_results",
         "beatmap_inputs",
         "beatmap_sources",
+        "difficulty_snapshots",
         "lab_label_events",
         "lab_model_examples",
         "lab_models",
         "lab_rules",
         "lab_tags",
+        "map_skill_coverage",
+        "map_skills",
         "osu_beatmap_matches",
+        "performance_snapshots",
         "provider_budgets",
+        "segment_candidates",
+        "segment_snapshots",
+        "segment_windows",
     ]
 
 

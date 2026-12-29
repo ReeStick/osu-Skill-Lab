@@ -37,7 +37,12 @@ async def run(role: str, *, concurrency: int | None = None) -> None:
                 budget=PostgresMirrorBudget(database),
             )
             try:
-                service = AnalysisService(database, executor, max_in_flight=parallelism)
+                service = AnalysisService(
+                    database,
+                    executor,
+                    max_in_flight=parallelism,
+                    segment_reference_dll=settings.segment_reference_dll,
+                )
                 importer = MirrorImportService(
                     mirror,
                     service,
