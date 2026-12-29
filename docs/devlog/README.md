@@ -1,5 +1,19 @@
 # Devlog
 
+- 29.12, [макропаттерны Tech](../experiments/tech-16.md).
+  Перед реализацией проверены прототипы на 468 сложностях разработки,
+  32 картах четырёх авторов и 49 турнирных слотах. Через Python проекта
+  запускались локальные `tech16_sources.py`, `tech16_trial.py`,
+  `tech16_refine.py`, `tech16_replay.py`, `tech16_ablation.py` и
+  `docs/experiments/tech_16.py --answers <экспорт> --examples <файл>`.
+  На 549 входах доли и решения совпали с прототипом, 792 локальных
+  расчёта воспроизведены побайтно. Прежние 807 ответов сохранены.
+  На 4847519 появилось срабатывание по форме с 1:54.702.
+  Вне выдачи 82 → 63 из 339. На 17 прежних оценках FP 6 → 1,
+  единственный TP сохранён. Оба резерва закрыты. С OSU_REFERENCE_DLL,
+  OSU_CURRENT_REFERENCE_DLL и OSU_CURRENT_DOTNET `pytest -q tests/unit`
+  дал 463 passed. Ruff check, format --check и mypy прошли.
+
 - 29.12, [частичный раунд 15](../experiments/tech-15.md).
   `python docs/experiments/tech_15.py --partial <экспорт>` проверил 80 ID,
   дал 17 однозначных оценок Tech и 19 Slider Tech. Раньше скрипт требовал
