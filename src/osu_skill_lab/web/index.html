@@ -10,6 +10,10 @@
 <body>
 <header>
   <a class="brand" href="/lab">osu! Skill Lab</a>
+  <nav aria-label="Разделы каталога">
+    <button id="maps-tab" aria-pressed="true">Карты</button>
+    <button id="browse-tab" aria-pressed="false">Обзор</button>
+  </nav>
   <details id="import">
     <summary class="button">+ Добавить карту</summary>
     <div class="import-form">
@@ -20,27 +24,53 @@
   </details>
 </header>
 <main>
+  <section id="browse" hidden>
+    <h1>По стилю и звёздам</h1>
+    <p id="scope" class="muted" role="status"></p>
+    <div class="matrix-scroll" tabindex="0" aria-label="Стили и число карт по звёздам">
+      <table id="matrix" aria-label="По стилю и звёздам"></table>
+    </div>
+  </section>
+  <div id="maps">
   <form id="filters">
+    <div class="intro"><h1>Каталог карт</h1><span>osu!standard · NoMod</span></div>
     <div class="query-line">
-      <input id="query" name="q" type="search" maxlength="200" autocomplete="off"
+      <div class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="query" name="q" type="search" maxlength="200" autocomplete="off"
         aria-label="Поиск карт" placeholder="Название, исполнитель, маппер или stars&gt;=7 ar&gt;9">
+        <button id="hint" type="button" aria-label="Как искать" aria-expanded="false" aria-controls="help">?</button>
+      </div>
+      <button id="expand" type="button" aria-expanded="false" aria-controls="advanced">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M9 19h6"/></svg> Фильтры
+      </button>
       <select id="tag-picker" aria-label="Выбрать тег"><option value="">＋ Добавить тег</option></select>
       <button type="reset">Сбросить</button>
     </div>
-    <div id="picked"></div>
-    <div id="ranges"></div>
-    <details class="help"><summary>Как искать</summary>
+    <div id="help" hidden>
       <p>Пример <code>stars&gt;=7 ar&lt;10 tag="spaced streams" -tag=tech</code>. Доступны stars, sr, ar, od, cs, hp, bpm (максимум) и length (секунды между первой и последней нотой).</p>
       <p>Все условия действуют вместе. Jumps, Streams и Bursts включают подтипы. Для исключения тега нажми на его название в фильтре.</p>
-    </details>
-  </form>
-  <p id="catalogue-status" class="muted" role="status"></p>
-  <div class="layout">
-    <section aria-label="Каталог">
-      <div id="map-list"></div>
-      <button id="more" hidden>Показать ещё</button>
+    </div>
+    <div class="style-row"><strong>Стиль</strong><div id="quick"></div></div>
+    <div id="picked"></div>
+    <section id="advanced" hidden>
+      <h2>Параметры сложности</h2>
+      <div id="ranges"></div>
+      <h2>Все теги</h2>
+      <div id="all-tags"></div>
     </section>
-    <section class="card" id="card">
+  </form>
+  <div class="results">
+    <p id="catalogue-status" role="status"></p>
+    <button id="browse-link">По стилю и звёздам ↗</button>
+  </div>
+  <section aria-label="Каталог">
+    <div id="map-list"></div>
+    <button id="more" hidden>Показать ещё</button>
+  </section>
+  </div>
+  <dialog class="card" id="card" aria-labelledby="map-title">
+    <button id="close" aria-label="Закрыть">×</button>
       <p id="card-status" role="status">Выбери сложность в каталоге.</p>
       <div id="map-detail" hidden>
         <h1 id="map-title"></h1>
@@ -68,8 +98,7 @@
           </section>
         </details>
       </div>
-    </section>
-  </div>
+  </dialog>
 </main>
 <script type="module" src="/lab/assets/lab.js"></script>
 </body>

@@ -15,7 +15,7 @@ const raw = Buffer.from([
 ].join("\n"));
 const sha = createHash("sha256").update(raw).digest("hex");
 const row = {analysis_id:1,title:"Axis",artist:"QA",creator:"QA",difficulty_name:"Test",
-  beatmap_id:123,sr:5.2,ar:9,od:8,predictions:["large jumps","aim"]};
+  beatmap_id:123,sr:5.2,ar:9,od:8,predictions:["large jumps","aim","cross screen jumps","aim consistency","triples","finger control","complex patterns","slider jumps","1-2","doubles","awkward aim","high spacing"]};
 const card = {predictions:row.predictions,analysis:{id:1,beatmap:{...row,sha256:sha,sources:[{requested_beatmap_id:123}]},
   difficulty:{approach_rate:9,overall_difficulty:8,circle_size:4},features:{head_object_count:10,red_bpm_min:120,red_bpm_max:120,object_start_span_ms:2043},
   difficulty_snapshots:[{status:"complete",configuration:{provider:"rosu-pp-py"},values:{star_rating:5.2}}]},
@@ -23,6 +23,11 @@ const card = {predictions:row.predictions,analysis:{id:1,beatmap:{...row,sha256:
 function json(res,value){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(value));}
 function handler(req,res) {
   const url = new URL(req.url,"http://localhost");
+  if (url.pathname==="/lab/api/styles") {
+    const jumps = Array(11).fill(0);
+    jumps[5] = 1;
+    return json(res,{rated_maps:1,counts:{jumps}});
+  }
   if (url.pathname==="/lab/api/catalogue") {
     const rows = url.searchParams.getAll("tag").includes("-jumps") ? [] : [row];
     return json(res,{rows,catalogue_maps:rows.length,classified_maps:rows.length,available_tags:["aim","jumps","streams"],next_cursor:null});
@@ -32,7 +37,7 @@ function handler(req,res) {
   if (url.pathname.startsWith("/lab/assets/") || url.pathname==="/lab") {
     const file=path.join(web,url.pathname==="/lab"?"index.html":path.basename(url.pathname));
     if(fs.existsSync(file)){
-      res.setHeader("Content-Type",({".js":"text/javascript",".html":"text/html",".css":"text/css",".svg":"image/svg+xml"})[path.extname(file)]);
+      res.setHeader("Content-Type",({".js":"text/javascript",".html":"text/html",".css":"text/css",".svg":"image/svg+xml",".woff2":"font/woff2"})[path.extname(file)]);
       res.end(fs.readFileSync(file));return;
     }
   }
@@ -52,7 +57,13 @@ async function main(){
     await page.locator("#tag-picker option[value=jumps]").waitFor({state:"attached"});
     await page.selectOption("#tag-picker","jumps");
     if (!live) {
+      await page.click("#expand");
+      const bpm = page.getByLabel("BPM от",{exact:true});
+      await bpm.fill("180");
+      await bpm.press("Enter");
+      assert.equal(await page.inputValue("#query"),"bpm>=180");
       await page.fill("#query","stars>=7 ar<10");
+      assert.equal(await bpm.inputValue(),"");
       const low = page.getByLabel("Минимальный SR");
       assert.equal(await low.inputValue(),"7");
       await low.press("ArrowRight");
@@ -63,12 +74,21 @@ async function main(){
       });
       await page.fill("#query","stars>=5");
       await updated;
+      await page.click("#browse-tab");
+      await page.getByRole("button",{name:"Jumps · 5★ · 1"}).click();
+      assert.equal(await page.inputValue("#query"),"stars>=5 stars<6");
+      assert.equal(await page.locator("#quick [data-tag=jumps]").getAttribute("aria-pressed"),"true");
+      assert.equal(await page.locator(".map-row .tag").count(),row.predictions.length);
+      await page.locator(".map-row .tag").first().click();
+      assert.equal(await page.locator("#picked .chip").count(),2);
+      await page.getByRole("button",{name:"Убрать large jumps"}).click();
     }
-    await page.locator(".map-row").first().click();
+    await page.locator(".map-open").first().click();
     await page.locator("#map-detail").waitFor();
     if (!live) {
-      await page.getByRole("button",{name:"Large Jumps",exact:true}).waitFor();
+      await page.locator("#skills").getByRole("button",{name:"Large Jumps",exact:true}).waitFor();
       if(process.env.OSU_LAB_SMOKE_SCREENSHOT) await page.screenshot({path:process.env.OSU_LAB_SMOKE_SCREENSHOT,fullPage:true});
+      await page.keyboard.press("Escape");
       await page.locator("#picked button").first().click();
       await page.getByText("По выбранным параметрам карт нет").waitFor();
       await page.getByRole("button",{name:"Сбросить"}).click();
@@ -76,6 +96,13 @@ async function main(){
       assert.equal(await page.inputValue("#query"),"");
       await page.setViewportSize({width:390,height:844});
       assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+      const tagList = page.locator(".map-row .tag-list");
+      assert(await tagList.evaluate(el=>[...el.children].every(t=>t.scrollWidth<=t.clientWidth && t.offsetHeight>0)));
+      await page.click("#browse-tab");
+      await page.locator("#matrix button").waitFor();
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+      await page.click("#maps-tab");
+      await page.click(".map-open");
       await page.locator("#preview summary").click();
       await page.click("#attach-map");
       await page.locator("#preview-mode").waitFor();
