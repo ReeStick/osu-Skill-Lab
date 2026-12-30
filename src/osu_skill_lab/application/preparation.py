@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot
+from osu_skill_lab.analysis.classifier import MODEL_ID, Prediction, predict
 from osu_skill_lab.analysis.difficulty import (
     DIFFICULTY_CONFIGURATION,
     DifficultySnapshot,
@@ -42,6 +43,7 @@ class PreparedAnalysis:
     features: BasicFeatures
     engine_difficulty: DifficultySnapshot | None = None
     segment_snapshot: SegmentSnapshot | None = None
+    prediction: Prediction | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,13 +70,15 @@ def pipeline_identity() -> tuple[str, str, bytes]:
 
 
 def full_pipeline_identity(
-    include_segments: bool = False, *, legacy: bool = False
+    include_segments: bool = False, *, legacy: bool = False, classifier: bool = True
 ) -> tuple[str, str, bytes]:
     config: dict[str, object] = {
         "basic_configuration_sha256": analysis_configuration()[1].hex(),
         "basic_algorithm_version": ALGORITHM_VERSION,
         "difficulty": asdict(DIFFICULTY_CONFIGURATION),
     }
+    if classifier:
+        config["classifier"] = MODEL_ID
     if include_segments:
         from osu_skill_lab.application.segment_preparation import segment_configuration
 
@@ -146,4 +150,5 @@ def prepare_analysis(
         extract_basic_features(beatmap),
         engine_difficulty,
         segment_snapshot,
+        predict(beatmap) if include_difficulty else None,
     )

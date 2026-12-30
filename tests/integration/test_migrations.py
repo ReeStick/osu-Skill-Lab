@@ -48,6 +48,7 @@ def exercise_migrations(connection: Connection) -> None:
         "segment_candidates",
         "segment_snapshots",
         "segment_windows",
+        "tag_predictions",
     ]
 
 

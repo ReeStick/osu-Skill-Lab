@@ -5,6 +5,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata
+from osu_skill_lab.analysis.classifier import MODEL_ID
 from osu_skill_lab.analysis.difficulty import DifficultySnapshot, difficulty_identity
 from osu_skill_lab.analysis.features import BasicFeatures
 from osu_skill_lab.analysis.models import DifficultySettings
@@ -23,7 +24,12 @@ from osu_skill_lab.infrastructure import (
     segment_repository,
     source_repository,
 )
-from osu_skill_lab.infrastructure.models import AnalysisResult, BeatmapInput, OsuBeatmapMatch
+from osu_skill_lab.infrastructure.models import (
+    AnalysisResult,
+    BeatmapInput,
+    OsuBeatmapMatch,
+    TagPrediction,
+)
 
 
 def _record(
@@ -243,6 +249,25 @@ async def save_analysis(session: AsyncSession, candidate: PreparedAnalysis) -> S
             )
             or created
         )
+    prediction = candidate.prediction
+    if prediction is not None:
+        if (
+            prediction.source_sha256 != candidate.source_sha256.hex()
+            or prediction.model_id != MODEL_ID
+        ):
+            raise ValueError("Prediction input or classifier mismatch")
+        saved = await session.scalar(
+            insert(TagPrediction)
+            .values(
+                analysis_id=result_id,
+                model_id=prediction.model_id,
+                tags=[name for name, _ in prediction.scores],
+                scores=[value for _, value in prediction.scores],
+            )
+            .on_conflict_do_nothing()
+            .returning(TagPrediction.analysis_id)
+        )
+        created = created or saved is not None
     record = await get_analysis(session, result_id)
     if record is None:
         raise RuntimeError("Saved analysis is not visible")

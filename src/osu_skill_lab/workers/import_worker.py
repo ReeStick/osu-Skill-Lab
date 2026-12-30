@@ -76,11 +76,17 @@ class ImportWorker:
 
     async def _execute(self, job: ClaimedJob) -> None:
         try:
-            available = [pipeline_identity(), full_pipeline_identity()]
+            available = {
+                pipeline_identity(),
+                full_pipeline_identity(),
+                full_pipeline_identity(classifier=False),
+            }
+            segment_jobs = {full_pipeline_identity(True, classifier=flag) for flag in (True, False)}
+            old_segments = {
+                full_pipeline_identity(True, legacy=True, classifier=flag) for flag in (True, False)
+            }
             if self.importer.analyses.segment_reference_dll is not None:
-                available.extend(
-                    [full_pipeline_identity(True), full_pipeline_identity(True, legacy=True)]
-                )
+                available.update(segment_jobs | old_segments)
             if job.identity not in available:
                 await self._fail(
                     job, "pipeline_version_mismatch", "Job requires a different pipeline"
@@ -98,12 +104,8 @@ class ImportWorker:
                 expected_sha256=job.expected_sha256,
                 before_analysis=pin,
                 include_difficulty=job.identity != pipeline_identity(),
-                include_segments=job.identity in available[2:],
-                **(
-                    {"legacy_segments": True}
-                    if job.identity == full_pipeline_identity(True, legacy=True)
-                    else {}
-                ),
+                include_segments=job.identity in segment_jobs | old_segments,
+                **({"legacy_segments": True} if job.identity in old_segments else {}),
             )
             async with self.database.session() as session, session.begin():
                 if await job_repository.pin_source(
