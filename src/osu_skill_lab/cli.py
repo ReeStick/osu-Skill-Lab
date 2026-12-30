@@ -114,7 +114,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     skills.add_argument("source", type=Path)
     skills.add_argument("--reference-dll", type=Path, required=True)
     skills.add_argument(
-        "--compare-nine", action="store_true", help="Also test streams from nine heads"
+        "--compare-nine",
+        action="store_true",
+        help="Compare nine-head streams with and without retaining unmatched bursts",
     )
     tech = commands.add_parser(
         "inspect-tech", help="Find experimental Tech and Slider Tech candidates in v14 NoMod"

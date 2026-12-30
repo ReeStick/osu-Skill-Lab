@@ -139,6 +139,31 @@ def catalogue_patterns(
     )
 
 
+NINE_WITH_BURSTS = "nine-with-bursts/1"
+
+
+def retain_nine_note_bursts(
+    baseline: tuple[PatternSpan, ...], nine: tuple[PatternSpan, ...]
+) -> tuple[PatternSpan, ...]:
+    """Keep regular nine-head bursts unless the same run qualified as a stream.
+
+    The tapping detector accepts a terminal slider head. The flow detector
+    requires circles and can also reject a run on turn geometry. Lowering the
+    length boundary alone drops both classes of bursts from the experiment.
+    """
+    promoted = {
+        (s.start_index, s.end_index) for s in nine if s.candidate == "stream" and s.note_count == 9
+    }
+    restored = (
+        s
+        for s in baseline
+        if s.candidate in ("burst", "spaced_burst")
+        and s.note_count == 9
+        and (s.start_index, s.end_index) not in promoted
+    )
+    return tuple(sorted((*nine, *restored), key=lambda s: (s.start_ms, s.end_ms, s.candidate)))
+
+
 def _axis_offset(direction: float, reference: float) -> float:
     """Signed orientation difference, identifying opposite directions."""
     return (direction - reference + 90) % 180 - 90

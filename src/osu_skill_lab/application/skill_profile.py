@@ -7,7 +7,12 @@ from osu_skill_lab.analysis import skill_profile as sp
 from osu_skill_lab.analysis.difficulty import canonical_sha256
 from osu_skill_lab.analysis.map_skills import MIN_NOTES
 from osu_skill_lab.analysis.models import ParsedBeatmap, Spinner
-from osu_skill_lab.analysis.skill_patterns import catalogue_patterns
+from osu_skill_lab.analysis.pattern_candidates import PatternSpan
+from osu_skill_lab.analysis.skill_patterns import (
+    NINE_WITH_BURSTS,
+    catalogue_patterns,
+    retain_nine_note_bursts,
+)
 from osu_skill_lab.application.segment_preparation import segment_configuration
 from osu_skill_lab.infrastructure.difficulty_engine import calculate_strain_profile
 from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
@@ -28,6 +33,8 @@ def inspect_skills(
         active=sp.ACTIVE,
         compare_nine=compare_nine,
     )
+    if compare_nine:
+        config["burst_variant"] = NINE_WITH_BURSTS
     result: dict[str, object] = dict(
         source_sha256=beatmap.source_sha256,
         parser_version=beatmap.parser_version,
@@ -36,16 +43,25 @@ def inspect_skills(
         peak_ms=sp.PEAK_MS,
         active_tags=tuple(sp.ACTIVE),
     )
-    for nine in [False, True] if compare_nine else [False]:
+
+    def candidates(nine: bool) -> tuple[PatternSpan, ...]:
         patterns = catalogue_patterns(beatmap, gameplay, nine_note_streams=nine)
-        spans = tuple(
+        return tuple(
             s
             for s in patterns.spans
             if s.note_count >= MIN_NOTES
             and s.note_count == s.end_index - s.start_index + 1
             and not any(isinstance(o, Spinner) for o in objects[s.start_index : s.end_index + 1])
         )
-        result["experimental_nine" if nine else "families"] = [
-            asdict(r) for r in sp.classify(times, heads, spans, profile)
-        ]
+
+    def classify(spans: tuple[PatternSpan, ...]) -> list[dict[str, object]]:
+        return [asdict(r) for r in sp.classify(times, heads, spans, profile)]
+
+    baseline = candidates(False)
+    result["families"] = classify(baseline)
+    if compare_nine:
+        nine = candidates(True)
+        result["experimental_nine"] = classify(nine)
+        result["burst_variant"] = NINE_WITH_BURSTS
+        result["experimental_nine_with_bursts"] = classify(retain_nine_note_bursts(baseline, nine))
     return result

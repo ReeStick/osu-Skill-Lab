@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from osu_skill_lab.analysis.skill_difficulty import StrainProfile
+from osu_skill_lab.analysis.skill_patterns import retain_nine_note_bursts
 from osu_skill_lab.analysis.skill_profile import ACTIVE, TAXONOMY, classify, peak_share, role
 from osu_skill_lab.cli import main
 from tests.unit.test_difficulty import HEADER
@@ -56,3 +57,36 @@ def test_length_comparison(
     profile = json.loads(capsys.readouterr().out)
     assert [r["tag"] for r in profile["families"]] == [base]
     assert [r["tag"] for r in profile["experimental_nine"]] == [nine]
+    assert profile["experimental_nine_with_bursts"] == profile["experimental_nine"]
+
+
+def test_restore_only_unmatched_nine_head_bursts() -> None:
+    regular = span("burst", 0, 8)
+    spaced = span("spaced_burst", 0, 8)
+    promoted = span("stream", 12, 20)
+    short = span("burst", 22, 29)
+    baseline = (regular, spaced, span("burst", 12, 20), span("spaced_burst", 12, 20), short)
+    assert retain_nine_note_bursts(baseline, (promoted, short)) == (
+        regular,
+        spaced,
+        promoted,
+        short,
+    )
+
+
+def test_ninth_slider_head_is_not_lost(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    dll = os.getenv("OSU_REFERENCE_DLL")
+    if not dll:
+        pytest.skip("Set OSU_REFERENCE_DLL")
+    source = tmp_path / "terminal.osu"
+    source.write_text(
+        HEADER
+        + "".join(f"{60 + 25 * i},140,{1000 + i * 100},1,0\n" for i in range(8))
+        + "260,140,1800,2,0,L|320:140,1,60\n",
+        encoding="utf-8",
+    )
+    assert main(["inspect-skills", str(source), "--reference-dll", dll, "--compare-nine"]) == 0
+    profile = json.loads(capsys.readouterr().out)
+    assert profile["experimental_nine"] == []
+    assert profile["experimental_nine_with_bursts"] == profile["families"]
+    assert profile["families"][0]["tag"] == "bursts"
