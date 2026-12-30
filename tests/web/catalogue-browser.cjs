@@ -85,7 +85,16 @@ async function main(){
       const low = page.getByLabel("Минимальный SR");
       assert.equal(await low.inputValue(),"7");
       await low.press("ArrowRight");
-      assert((await page.inputValue("#query")).includes("stars>=7.1"));
+      assert.equal(await page.inputValue("#query"),"stars>=7.1 ar<10");
+      await page.fill("#query",'Karakuri stars>=5 Pierrot tag="a  b" sr>=4 ar>=8');
+      const high = page.getByLabel("Максимальный SR");
+      for (let i=0;i<4;i++) {
+        await low.press("ArrowRight");
+        await high.press("ArrowLeft");
+      }
+      assert.equal(await page.inputValue("#query"),'Karakuri stars>=5.4 Pierrot tag="a  b" ar>=8 stars<=14.6');
+      await high.press("End");
+      assert.equal(await page.inputValue("#query"),'Karakuri stars>=5.4 Pierrot tag="a  b" ar>=8');
       const updated = page.waitForRequest(r => {
         const p = new URL(r.url()).searchParams;
         return p.get("q")==="stars>=5" && p.get("tag")==="jumps";

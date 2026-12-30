@@ -213,9 +213,19 @@ for (const [name, keys, max] of [["★ SR",["stars","star","sr"],15],["AR",["ar"
       const edits = current[side];
       const other = current[1-side].filter(t=>!edits.includes(t)).map(t=>t.value);
       if (other.length) value = side ? Math.max(value,...other) : Math.min(value,...other);
+      const keep = (side===0 && range===ranges[0]) ||
+        (fromField ? field.value !== "" : value !== (side ? max : 0));
+      const bound = keys[0] + (side ? "<=" : ">=") + value;
       let q = input.value;
-      for (const t of edits.reverse()) q = q.slice(0,t.start) + q.slice(t.end);
-      if ((side===0 && range===ranges[0]) || (fromField ? field.value !== "" : value !== (side ? max : 0))) q += " " + keys[0] + (side ? "<=" : ">=") + value;
+      // Edit from right to left so the original offsets remain valid. Remove
+      // the separator with redundant bounds, never normalise quoted text.
+      for (const item of edits.slice().reverse()) {
+        const before = q.slice(0,item.start), after = q.slice(item.end);
+        q = keep && item === edits[0]
+          ? before + bound + after
+          : before.trimEnd() + after;
+      }
+      if (keep && !edits.length) q = q.trimEnd() + " " + bound;
       input.value = q.trim();
       sync(); refresh();
     };
