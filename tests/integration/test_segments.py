@@ -110,6 +110,22 @@ async def test_upload_search_same_window_and_timeline(
                 )
             ).json()
             assert page["covered_maps"] == 1
+            url = "/lab/api/catalogue"
+            lead = (
+                await client.get(url, params={"q": "tag=streams stars>=0", "scope": "primary"})
+            ).json()
+            assert lead["rows"][0]["weighted_tags"][0]["role"] == "primary"
+            assert lead["available_tags"] == ["jumps", "streams", "bursts"]
+            for scope, n in [("primary", 0), ("any", 1)]:
+                data_page = (await client.get(url, params={"scope": scope, "tag": "jumps"})).json()
+                assert data_page["catalogue_maps"] == len(data_page["rows"]) == n
+                overview = (await client.get("/lab/api/styles", params={"scope": scope})).json()
+                assert sum(overview["counts"]["jumps"]) == n
+                assert sum(overview["counts"]["streams"]) == 1
+                excluded = (
+                    await client.get(url, params={"scope": scope, "q": "-tag=jumps"})
+                ).json()
+                assert excluded["catalogue_maps"] == 1 - n
             assert page["rows"][0]["analysis_id"] == analysis_id
             assert page["rows"][0]["sr"] is not None
             assert {s["skill"] for s in page["rows"][0]["tags"]} == {"stream"}

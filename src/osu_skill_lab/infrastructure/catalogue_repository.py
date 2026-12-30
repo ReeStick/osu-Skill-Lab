@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from osu_skill_lab.analysis.classifier import FAMILIES, MODEL_ID, TAGS
 from osu_skill_lab.analysis.difficulty import DIFFICULTY_CONFIGURATION, canonical_sha256
 from osu_skill_lab.analysis.map_skills import SKILLS
+from osu_skill_lab.analysis.skill_profile import ACTIVE, role
 from osu_skill_lab.application.catalogue import (
     CatalogueFilters,
     CataloguePage,
@@ -17,6 +18,8 @@ from osu_skill_lab.application.catalogue import (
     SkillVersion,
     StyleOverview,
     SyncStatus,
+    TagScope,
+    WeightedTag,
     search_terms,
 )
 from osu_skill_lab.application.preparation import pipeline_identity
@@ -32,6 +35,19 @@ from osu_skill_lab.infrastructure.models import (
     TagPrediction,
 )
 from osu_skill_lab.infrastructure.segment_models import MapSkill, MapSkillCoverage, SegmentResult
+
+
+def weighted_value(skill: MapSkillCoverage) -> WeightedTag | None:
+    for name, key in ACTIVE.items():
+        if key == skill.skill and skill.difficulty_share is not None:
+            return WeightedTag(
+                tag=name,
+                role=role(skill.is_main, skill.difficulty_share),
+                difficulty_share=skill.difficulty_share,
+                note_coverage=skill.coverage,
+                episodes=skill.sections,
+            )
+    return None
 
 
 def coverage_value(row: MapSkillCoverage) -> ClassifiedSkill:
@@ -129,10 +145,27 @@ async def sync_status(session: AsyncSession) -> SyncStatus:
     )
 
 
-async def styles(session: AsyncSession) -> StyleOverview:
+async def styles(session: AsyncSession, scope: TagScope = "model") -> StyleOverview:
     # Each difficulty counts once per family, even if several subtypes match.
     rating = DifficultyResult.star_rating
     bucket = func.least(10, func.floor(rating))
+    if scope != "model":
+        source = public_catalogue().where(rating >= 0, SegmentResult.id.is_not(None))
+        total = await session.scalar(source.with_only_columns(func.count()))
+        query = source.join(
+            MapSkillCoverage, MapSkillCoverage.snapshot_id == SegmentResult.id
+        ).where(MapSkillCoverage.skill.in_(list(ACTIVE.values())))
+        if scope == "primary":
+            query = query.where(MapSkillCoverage.is_main)
+        cells = {tag: [0] * 11 for tag in ACTIVE}
+        family_names = {v: k for k, v in ACTIVE.items()}
+        for level, skill, size in await session.execute(
+            query.with_only_columns(bucket, MapSkillCoverage.skill, func.count()).group_by(
+                bucket, MapSkillCoverage.skill
+            )
+        ):
+            cells[family_names[skill]][int(level)] = size
+        return StyleOverview(counts=cells, rated_maps=total or 0)
     statement = (
         public_catalogue()
         .with_only_columns(bucket, TagPrediction.tags, func.count())
@@ -189,11 +222,33 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
     }
     for key, op, value in bounds:
         base = base.where(comparisons[op](columns[key], value))
-    for raw in set(filters.tag + query_tags):
+    weighted = filters.scope != "model"
+    if weighted:
+        # Missing measurements must not pass even a negative filter.
+        base = base.where(SegmentResult.id.is_not(None))
+    focus = None
+    for raw in dict.fromkeys(filters.tag + query_tags):
         name = raw.removeprefix("-").lower()
-        if name not in TAGS:
-            raise ValueError("Неизвестный тег")
-        match_tag = tag_filter(name)
+        if weighted:
+            if name not in ACTIVE:
+                raise ValueError("Для этого тега пока нет расчёта сложности")
+            match_rows = (
+                select(MapSkillCoverage.difficulty_share)
+                .where(
+                    MapSkillCoverage.snapshot_id == SegmentResult.id,
+                    MapSkillCoverage.skill == ACTIVE[name],
+                )
+                .correlate(SegmentResult)
+            )
+            if filters.scope == "primary":
+                match_rows = match_rows.where(MapSkillCoverage.is_main)
+            match_tag = match_rows.exists()
+            if focus is None and not raw.startswith("-"):
+                focus = match_rows.scalar_subquery()
+        else:
+            if name not in TAGS:
+                raise ValueError("Неизвестный тег")
+            match_tag = tag_filter(name)
         base = base.where(~match_tag if raw.startswith("-") else match_tag)
     for word in words:
         base = base.where(
@@ -232,7 +287,9 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             ).select_from(count_base)
         )
     ).one()
-    score = MapSkillCoverage.difficulty_share if filters.skill else literal(0.0)
+    score: Any = MapSkillCoverage.difficulty_share if filters.skill else literal(0.0)
+    if focus is not None:
+        score = focus
     if filters.skill:
         base = base.join(
             MapSkillCoverage,
@@ -266,19 +323,23 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         select(MapSkillCoverage)
         .where(
             MapSkillCoverage.snapshot_id.in_(snapshot_ids),
-            MapSkillCoverage.is_main.is_(True),
         )
         .order_by(MapSkillCoverage.difficulty_share.desc().nulls_last(), MapSkillCoverage.skill)
     )
     tags: dict[int, list[ClassifiedSkill]] = {}
+    profiles: dict[int, list[WeightedTag]] = {}
     for skill in skills:
-        tags.setdefault(skill.snapshot_id, []).append(coverage_value(skill))
+        if skill.is_main:
+            tags.setdefault(skill.snapshot_id, []).append(coverage_value(skill))
+        if (item := weighted_value(skill)) is not None:
+            profiles.setdefault(skill.snapshot_id, []).append(item)
     rows = []
     for result, source, match, sr, snapshot_id, beatmap_id, _, predictions, set_id in page:
         rows.append(
             CatalogueRow(
                 analysis_id=result.id,
                 predictions=predictions,
+                weighted_tags=profiles.get(snapshot_id, []) if snapshot_id is not None else None,
                 title=match.title if match else source.title,
                 artist=match.artist if match else source.artist,
                 creator=match.set_creator if match else source.creator,
@@ -296,6 +357,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         rows=rows,
         catalogue_maps=total or 0,
         classified_maps=classified,
+        available_tags=tuple(ACTIVE) if weighted else TAGS,
         covered_maps=covered or 0,
         next_cursor=f"{page[-1][6]}:{page[-1][0].id}" if len(hits) > filters.limit else None,
     )
@@ -314,6 +376,7 @@ async def detail(session: AsyncSession, analysis_id: int) -> MapDetail | None:
         .order_by(SegmentResult.computed_at.desc(), SegmentResult.id.desc())
     )
     versions = []
+    weighted = None
     current_identity = None
     for snapshot in snapshots:
         if snapshot.configuration == segment_configuration():
@@ -326,11 +389,14 @@ async def detail(session: AsyncSession, analysis_id: int) -> MapDetail | None:
                 MapSkillCoverage.skill,
             )
         )
+        skill_rows = list(skills)
+        if current_identity == snapshot.identity_sha256.hex() and snapshot.status == "complete":
+            weighted = [v for row in skill_rows if (v := weighted_value(row)) is not None]
         legacy = await session.scalars(select(MapSkill).where(MapSkill.snapshot_id == snapshot.id))
         versions.append(
             SkillVersion(
                 snapshot=segment_repository.metadata(snapshot),
-                skills=[coverage_value(s) for s in skills],
+                skills=[coverage_value(s) for s in skill_rows],
                 legacy_coverage={s.skill: s.coverage for s in legacy},
             )
         )
@@ -340,6 +406,7 @@ async def detail(session: AsyncSession, analysis_id: int) -> MapDetail | None:
         )
     )
     return MapDetail(
+        weighted_tags=weighted,
         predictions=predictions,
         analysis=record,
         current_identity=current_identity,

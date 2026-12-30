@@ -57,6 +57,9 @@ async def test_classified_catalogue(
             assert status["issue"] is None
             newest = (await client.get(url, params={"newest": "true"})).json()
             assert newest["rows"][0]["analysis_id"] == saved.record.id
+            assert newest["rows"][0]["weighted_tags"] is None
+            missing = await client.get(url, params={"scope": "any", "tag": "-jumps"})
+            assert missing.json()["catalogue_maps"] == 0
             response = await client.get(
                 url, params={"q": "Mapper Artist stars>=0 ar<=10", "tag": tag}
             )

@@ -12,7 +12,10 @@ from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata
 from osu_skill_lab.analysis.classifier import TAGS
 from osu_skill_lab.analysis.map_skills import SkillCoverage
 from osu_skill_lab.analysis.pattern_candidates import Kind
+from osu_skill_lab.analysis.skill_profile import Role
 from osu_skill_lab.application.contracts import AnalysisRecord
+
+TagScope = Literal["model", "primary", "any"]
 
 NUMBER = re.compile(
     r"(stars?|sr|ar|od|cs|hp|bpm|length)(>=|<=|!=|==|=|>|<)([0-9]{1,7}(?:[.][0-9]+)?)",
@@ -46,6 +49,7 @@ def search_terms(query: str) -> tuple[list[str], list[tuple[str, str, float]], l
 
 class CatalogueFilters(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    scope: TagScope = "model"
     newest: bool = False
     q: str = Field(default="", max_length=200)
     tag: list[str] = Field(default_factory=list, max_length=58)
@@ -63,6 +67,8 @@ class CatalogueFilters(BaseModel):
 
     @model_validator(mode="after")
     def bounds(self) -> "CatalogueFilters":
+        if self.skill and self.scope != "model":
+            raise ValueError("Use tag for weighted search")
         for low, high in (
             (self.min_sr, self.max_sr),
             (self.min_ar, self.max_ar),
@@ -83,7 +89,16 @@ class ClassifiedSkill(SkillCoverage):
     speed_share: float | None = None
 
 
+class WeightedTag(BaseModel):
+    tag: str
+    role: Role
+    difficulty_share: float
+    note_coverage: float
+    episodes: int
+
+
 class CatalogueRow(BaseModel):
+    weighted_tags: list[WeightedTag] | None = None
     analysis_id: int
     title: str
     artist: str
@@ -131,6 +146,7 @@ class SkillVersion(BaseModel):
 
 
 class MapDetail(BaseModel):
+    weighted_tags: list[WeightedTag] | None = None
     predictions: list[str] | None = None
     analysis: AnalysisRecord
     current_identity: str | None

@@ -38,7 +38,14 @@
   </section>
   <div id="maps">
   <form id="filters">
-    <div class="intro"><h1>Каталог карт</h1><span>osu!standard · NoMod</span></div>
+    <div class="intro"><h1>Каталог карт</h1><span>osu!standard · NoMod</span>
+      <select id="tag-scope" aria-label="Поиск по тегам">
+        <option value="model">Все карты · Scoutsu</option>
+        <option value="primary">Проба · Ведущие паттерны</option>
+        <option value="any">Проба · Все вхождения</option>
+      </select>
+    </div>
+    <p id="weighted-help" class="muted" hidden>Только карты с расчётом v3. Яркие теги — ведущие, приглушённые — дополнительные. Проценты показывают долю нагрузки Aim и Speed.</p>
     <div class="query-line">
       <div class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>

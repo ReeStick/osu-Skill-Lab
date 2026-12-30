@@ -14,6 +14,7 @@ from osu_skill_lab.application.catalogue import (
     MapDetail,
     StyleOverview,
     SyncStatus,
+    TagScope,
 )
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.sources import MirrorError
@@ -42,8 +43,8 @@ async def sync_status(session: Session, response: Response) -> SyncStatus:
 
 
 @router.get("/api/styles")
-async def styles(session: Session) -> StyleOverview:
-    return await catalogue_repository.styles(session)
+async def styles(session: Session, scope: TagScope = "model") -> StyleOverview:
+    return await catalogue_repository.styles(session, scope)
 
 
 @router.get("/api/catalogue")

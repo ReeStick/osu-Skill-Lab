@@ -15,6 +15,55 @@ function el(tag, text, cls) {
 }
 const form = $("filters"), input = $("query"), picker = $("tag-picker");
 const picked = new Map(), ranges = [];
+const scopePicker = $("tag-scope");
+const mode = new URLSearchParams(location.search).get("scope");
+let scope = ["primary","any"].includes(mode) ? mode : "model";
+function syncMode() {
+  scopePicker.value = scope;
+  $("weighted-help").hidden = scope === "model";
+  $("help").querySelector("code").textContent = scope === "model"
+    ? 'stars>=7 ar<10 tag="spaced streams" -tag=tech' : "stars>=5 tag=jumps -tag=streams";
+}
+syncMode();
+scopePicker.onchange = () => {
+  scope = scopePicker.value;
+  const url = new URL(location.href);
+  if (scope === "model") url.searchParams.delete("scope");
+  else url.searchParams.set("scope",scope);
+  history.replaceState(null,"",url);
+  for (const key of picked.keys()) {
+    if (!["jumps","bursts","streams"].includes(key)) picked.delete(key);
+  }
+  picker.options.length = 1;
+  $("quick").replaceChildren();
+  $("all-tags").replaceChildren();
+  syncMode();
+  displayTags();
+  refresh();
+};
+function weightedTags(items, details=false) {
+  if (!items) return el("span","Нет расчёта v3","muted");
+  const box=el("div",null,"tag-list");
+  for (const item of items) {
+    if (!details && scope==="primary" && item.role==="present") continue;
+    const label={primary:"Ведущий",secondary:"Дополнительный",present:"Встречается"}[item.role];
+    const button=el("button",titleCase(item.tag)+" · "+(item.difficulty_share*100).toLocaleString("ru",{maximumFractionDigits:2})+"%","tag "+item.role);
+    button.title=label+" · Эпизодов "+item.episodes+" · Нот "+(item.note_coverage*100).toFixed(1)+"%";
+    if (details) button.textContent=label+" · "+button.textContent;
+    button.onclick=()=>{
+      if ($("card").open) $("card").close();
+      if (item.role!=="primary" && scope==="primary") {
+        scopePicker.value="any";
+        scopePicker.dispatchEvent(new Event("change"));
+      }
+      addTag(item.tag);
+      setView(false);
+    };
+    box.append(button);
+  }
+  if (!items.some(item=>item.role==="primary")) box.prepend(el("span","Без ведущего паттерна","muted"));
+  return box;
+}
 const titleCase = name => name.replace(/\b[a-z]/g, c => c.toUpperCase()).replace("Bpm","BPM");
 let timer;
 function refresh() {
@@ -143,7 +192,7 @@ sync();
 input.oninput = () => { sync(); refresh(); };
 form.onreset = () => {
   picked.clear(); displayTags();
-  queueMicrotask(() => { sync(); refresh(); });
+  queueMicrotask(() => { syncMode(); sync(); refresh(); });
 };
 form.onsubmit = e => { e.preventDefault(); clearTimeout(timer); loadCatalogue(); };
 $("more").onclick = () => loadCatalogue(true);
@@ -221,7 +270,7 @@ function mapCard(row) {
     link.rel = "noopener noreferrer";
     actions.append(link);
   }
-  card.append(open,tags(row.predictions,true),actions);
+  card.append(open,scope==="model" ? tags(row.predictions,true) : weightedTags(row.weighted_tags),actions);
   return card;
 }
 function setView(browse) {
@@ -249,7 +298,7 @@ function renderMatrix({counts,rated_maps}) {
   const table = $("matrix");
   table.replaceChildren();
   $("scope").textContent = rated_maps
-    ? "Сложностей с прогнозом и SR · " + rated_maps.toLocaleString("ru") + ". Выбери ячейку, чтобы открыть карты."
+    ? (scope==="model" ? "Сложностей с прогнозом и SR · " : scope==="primary" ? "Ведущие паттерны · " : "Все вхождения · ") + rated_maps.toLocaleString("ru") + ". Выбери ячейку, чтобы открыть карты."
     : "Пока нет карт с прогнозом и звёздами. Добавь карту или повтори импорт.";
   if (!rated_maps) return;
   const order = [...new Set([...quickTags,...Object.keys(counts)])].filter(name=>counts[name]?.some(Boolean));
@@ -288,7 +337,7 @@ async function showBrowse() {
   $("matrix").replaceChildren();
   $("scope").textContent = "Загружаем сводку…";
   try {
-    const data = await api("/styles");
+    const data = await api(scope==="model" ? "/styles" : "/styles?scope="+scope);
     if (token === overviewToken) renderMatrix(data);
   } catch (error) {
     if (token === overviewToken) $("scope").textContent = error.message;
@@ -308,6 +357,7 @@ $("card").onclick = event => {
 async function loadCatalogue(append = false, silent = false) {
   const token = ++catalogueToken;
   const query = new URLSearchParams({newest:"true"});
+  if (scope!=="model") query.set("scope",scope);
   for (const [k,v] of new FormData($("filters"))) if (v.trim()) query.set(k,v);
   for (const [name, exclude] of picked) query.append("tag", (exclude ? "-" : "") + name);
   if (append && cursor) query.set("cursor",cursor);
@@ -326,7 +376,7 @@ async function loadCatalogue(append = false, silent = false) {
     cursor = page.next_cursor;
     $("more").hidden = !cursor;
     $("catalogue-status").textContent = page.catalogue_maps
-      ? "Карт · " + page.catalogue_maps.toLocaleString("ru") + "   /   С прогнозом · " + page.classified_maps.toLocaleString("ru")
+      ? "Карт · " + page.catalogue_maps.toLocaleString("ru") + (scope==="model" ? "   /   С прогнозом · " + page.classified_maps.toLocaleString("ru") : " · v3")
       : "По выбранным параметрам карт нет";
   } catch (error) {
     if (token !== catalogueToken || silent) return;
@@ -360,7 +410,7 @@ async function selectMap(id, file = null) {
       (map.features.red_bpm_max !== map.features.red_bpm_min ? "–"+number(map.features.red_bpm_max) : "") +
       " · " + number((map.features.object_start_span_ms||0)/1000) + " с";
     $("analysis-status").textContent = b.osu || b.sources.length ? "" : "Карта вне общего каталога";
-    $("skills").replaceChildren(tags(detail.predictions, true));
+    $("skills").replaceChildren(scope==="model" ? tags(detail.predictions, true) : weightedTags(detail.weighted_tags,true));
     $("map-detail").hidden = false; $("card-status").textContent = "";
     for (const button of $("map-list").children) button.setAttribute("aria-current",String(Number(button.dataset.id)===id));
 
@@ -459,7 +509,7 @@ async function checkSync() {
     } else if ($("matrix").parentElement.scrollTop === 0 &&
                !$("matrix").contains(document.activeElement)) {
       const token = ++overviewToken;
-      const data = await api("/styles");
+      const data = await api(scope==="model" ? "/styles" : "/styles?scope="+scope);
       if (token === overviewToken && !$("browse").hidden && canRefresh() &&
           !$("matrix").contains(document.activeElement) && !$("matrix").parentElement.scrollTop) {
         renderMatrix(data);

@@ -177,3 +177,10 @@ body:has(dialog[open]) { overflow:hidden; }
 #sync-strip[data-error] #sync-state::before { background:#ff8a80; }
 #sync-alert { color:#ffa49d; }
 #sync-refresh { padding:5px 10px; font-size:13px; color:var(--rose); }
+
+.intro { flex-wrap:wrap; }
+#tag-scope { margin-left:auto; font-size:14px; max-width:100%; }
+.tag.primary { background:#ff8bbc; color:#261222; }
+.tag.secondary { background:#493547; }
+.tag.present { color:#c8bcca; background:#302834; }
+@media (max-width:620px) { #tag-scope { width:100%; margin-top:10px; } }

@@ -16,7 +16,11 @@ const raw = Buffer.from([
 const sha = createHash("sha256").update(raw).digest("hex");
 const row = {analysis_id:1,title:"Axis",artist:"QA",creator:"QA",difficulty_name:"Test",
   beatmap_id:123,sr:5.2,ar:9,od:8,predictions:["large jumps","aim","cross screen jumps","aim consistency","triples","finger control","complex patterns","slider jumps","1-2","doubles","awkward aim","high spacing"]};
-const card = {predictions:row.predictions,analysis:{id:1,beatmap:{...row,sha256:sha,sources:[{requested_beatmap_id:123}]},
+row.weighted_tags=[
+  {tag:"jumps",role:"primary",difficulty_share:.61,episodes:9,note_coverage:.52},
+  {tag:"bursts",role:"present",difficulty_share:.003,episodes:1,note_coverage:.01}
+];
+const card = {weighted_tags:row.weighted_tags,predictions:row.predictions,analysis:{id:1,beatmap:{...row,sha256:sha,sources:[{requested_beatmap_id:123}]},
   difficulty:{approach_rate:9,overall_difficulty:8,circle_size:4},features:{head_object_count:10,red_bpm_min:120,red_bpm_max:120,object_start_span_ms:2043},
   difficulty_snapshots:[{status:"complete",configuration:{provider:"rosu-pp-py"},values:{star_rating:5.2}}]},
   current_identity:null,versions:[]};
@@ -122,6 +126,15 @@ async function main(){
       await page.locator("#preview summary").click();
       await page.click("#attach-map");
       await page.locator("#preview-mode").waitFor();
+      await page.keyboard.press("Escape");
+      await page.selectOption("#tag-scope","primary");
+      await page.locator(".map-row .tag.primary").waitFor();
+      assert.equal(await page.locator(".map-row .tag.present").count(),0);
+      await page.click(".map-open");
+      await page.locator("#skills .tag.present").click();
+      assert.equal(await page.inputValue("#tag-scope"),"any");
+      await page.locator(".map-row .tag.present").waitFor();
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
     }
     assert.deepEqual(errors,[]);
     console.log("Catalogue browser smoke passed");
