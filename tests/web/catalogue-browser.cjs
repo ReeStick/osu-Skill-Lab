@@ -148,6 +148,9 @@ async function main(){
       await page.click("#play");
       await page.getByRole("button",{name:"Пауза"}).click();
       assert.equal(await page.inputValue("#volume"),"0.6");
+      await page.setViewportSize({width:1366,height:768});
+      assert(await page.locator("#cover .artwork").evaluate(el=>el.clientWidth===el.parentElement.clientWidth));
+      await page.setViewportSize({width:390,height:844});
       await page.selectOption("#tag-scope","primary");
       await page.locator("#weighted-help").waitFor();
       await page.locator(".map-row .tag.primary").waitFor();
