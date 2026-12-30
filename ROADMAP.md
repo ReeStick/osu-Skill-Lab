@@ -2,6 +2,9 @@
 
 - Основа и /lab — реализованы: v14 parser, PostgreSQL, versioned snapshots,
   batch import, поиск, объяснения и preview.
+- Основной поиск использует 58 тегов osu-beatmap-classifier / Scoutsu.
+  Следующий этап — охват по статусам и проверка качества выдачи.
+  Дальнейшие пункты про отдельные детекторы относятся к прежнему анализатору.
 - Восемь исследуемых тегов — Jumps, Streams, Spaced Streams, Cutstreams, Deathstreams,
   Bursts, Speed и Alternate. Bursts самостоятельны, Speed и Alternate
   допускают сочетания с паттернами.

@@ -1,5 +1,17 @@
 # Devlog
 
+- 30.12, классификатор и поиск. Встроены признаки v2 (4183f26), пять ONNX
+  Scoutsu (0a3453c) и 58 тегов. Миграция 0015 хранит прогнозы по анализу
+  и SHA-256 версии. На Slomana 4522470 (SHA-256 из пробы 21) получены Aim,
+  Aim Consistency, Cross Screen Jumps, Large Jumps и Triples. Точный Jumps
+  отсутствует, фильтр семейства включает оба подтипа. Охват рабочей БД не
+  измеряли, повторного импорта не было. На тестовой Axis вместо Jumps 90%
+  показаны теги из тестового ответа. Снимки в .tools/before22.png и after22.png.
+  uv sync --locked и uv build --wheel прошли. В тестовой PostgreSQL 17
+  python -m pytest дал 514 passed, 36 skipped (RabbitMQ и .NET reference).
+  Ruff и mypy для src и новых тестов прошли. node --test tests/web/*.test.mjs
+  дал 4/4. node tests/web/catalogue-browser.cjs прошёл на 1440 и 390 px.
+
 - 30.12, [Scoutsu](../experiments/scoutsu-21.md). На 30 из 40 тестовых
   сложностей сравнили точный тег и семейство. Slomana нашлась по Large
   Jumps. Recall Jumps вырос с 0/15 до 15/15, Streams с 11/15 до 13/15.
