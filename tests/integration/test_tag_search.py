@@ -60,6 +60,10 @@ async def test_classified_catalogue(
             assert newest["rows"][0]["weighted_tags"] is None
             missing = await client.get(url, params={"scope": "any", "tag": "-jumps"})
             assert missing.json()["catalogue_maps"] == 0
+            assert newest["rows"][0]["sr"] < 4 and newest["rows"][0]["predictions"] == []
+            assert not (await client.get(url, params={"tag": tag})).json()["rows"]
+            async with async_sessionmaker(migrated_engine)() as session, session.begin():
+                await session.execute(update(DifficultyResult).values(star_rating=4.0))
             response = await client.get(
                 url, params={"q": "Mapper Artist stars>=0 ar<=10", "tag": tag}
             )
@@ -113,3 +117,17 @@ async def test_classified_catalogue(
                 params = {"q": "stars>=6 stars<7", "tag": "jumps"}
                 found = (await client.get(url, params=params)).json()
                 assert found["catalogue_maps"] == int(level == 6)
+
+            async with async_sessionmaker(migrated_engine)() as session, session.begin():
+                await session.execute(update(DifficultyResult).values(star_rating=3.999))
+                await session.execute(
+                    update(TagPrediction).values(tags=["jumps", "slider tech"], scores=[0.6, 0.5])
+                )
+            for expected, query in [(0, "jumps"), (1, "slider tech"), (1, "-jumps")]:
+                results = (await client.get(url, params={"tag": query, "group": "set"})).json()
+                assert results["catalogue_sets"] == results["catalogue_maps"] == expected
+            assert results["rows"][0]["predictions"] == ["slider tech"]
+            card = (await client.get(f"/lab/api/analyses/{saved.record.id}")).json()
+            assert card["predictions"] == ["slider tech"]
+            counts = (await client.get("/lab/api/styles")).json()["counts"]
+            assert counts["slider tech"][3] == 1 and counts["jumps"][3] == 0

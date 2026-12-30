@@ -17,6 +17,16 @@ from osu_skill_lab.application.contracts import AnalysisRecord
 
 TagScope = Literal["model", "primary", "any"]
 
+TAG_MIN_SR = 4.0
+LOW_SR_EXCEPTIONS = frozenset({"slider tech", "reading"})
+
+
+def visible_predictions(tags: list[str] | None, sr: float | None) -> list[str] | None:
+    if tags is None or sr is None or sr >= TAG_MIN_SR:
+        return tags
+    return [t for t in tags if t in LOW_SR_EXCEPTIONS]
+
+
 NUMBER = re.compile(
     r"(stars?|sr|ar|od|cs|hp|bpm|length)(>=|<=|!=|==|=|>|<)([0-9]{1,7}(?:[.][0-9]+)?)",
     re.I,
@@ -51,6 +61,8 @@ class CatalogueFilters(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     scope: TagScope = "model"
     newest: bool = False
+    group: Literal["map", "set"] = "map"
+    sort: Literal["match", "stars_desc", "stars_asc", "recent"] = "match"
     q: str = Field(default="", max_length=200)
     tag: list[str] = Field(default_factory=list, max_length=58)
     skill: Kind | None = None
@@ -62,7 +74,7 @@ class CatalogueFilters(BaseModel):
     max_od: float | None = Field(default=None, ge=0, le=10)
     limit: int = Field(default=30, ge=1, le=100)
     cursor: str | None = Field(
-        default=None, pattern=r"^[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?:[0-9]{1,19}$"
+        default=None, pattern=r"^-?[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?:[0-9]{1,19}$"
     )
 
     @model_validator(mode="after")
@@ -131,6 +143,8 @@ class StyleOverview(BaseModel):
 
 
 class CataloguePage(BaseModel):
+    catalogue_sets: int | None = None
+    set_leaders: dict[int, list[str]] = Field(default_factory=dict)
     rows: list[CatalogueRow]
     next_cursor: str | None
     classified_maps: int = 0
@@ -146,6 +160,7 @@ class SkillVersion(BaseModel):
 
 
 class MapDetail(BaseModel):
+    sr: float | None = None
     weighted_tags: list[WeightedTag] | None = None
     predictions: list[str] | None = None
     analysis: AnalysisRecord
