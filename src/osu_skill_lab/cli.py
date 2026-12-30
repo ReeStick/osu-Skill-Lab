@@ -108,6 +108,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     candidates.add_argument("source", type=Path)
     candidates.add_argument("--recursive", action="store_true")
     candidates.add_argument("--reference-dll", type=Path, required=True)
+    skills = commands.add_parser(
+        "inspect-skills", help="Rank NoMod pattern families by difficulty share"
+    )
+    skills.add_argument("source", type=Path)
+    skills.add_argument("--reference-dll", type=Path, required=True)
+    skills.add_argument(
+        "--compare-nine", action="store_true", help="Also test streams from nine heads"
+    )
     tech = commands.add_parser(
         "inspect-tech", help="Find experimental Tech and Slider Tech candidates in v14 NoMod"
     )
@@ -161,6 +169,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.perfect_score,
             args.score_json,
             args.store,
+        )
+    if args.command == "inspect-skills":
+        if source.is_dir():
+            parser.error("Expected one .osu file")
+        return _inspect_osu(
+            source,
+            recursive=False,
+            reference_dll=args.reference_dll,
+            skills=True,
+            compare_nine=args.compare_nine,
         )
     if args.command == "inspect-tech":
         return _inspect_osu(
@@ -311,6 +329,8 @@ def _inspect_osu(
     anchor_range: TimeRange | None = None,
     playback: PlaybackContext = NOMOD,
     pattern_candidates: bool = False,
+    skills: bool = False,
+    compare_nine: bool = False,
     tech: bool = False,
     macro: bool = False,
 ) -> int:
@@ -342,7 +362,11 @@ def _inspect_osu(
             with path.open("rb") as file:
                 data = file.read(limits.max_file_bytes + 1)
             beatmap = parse_osu(data, limits=limits)
-            if tech and reference_dll is not None:
+            if skills and reference_dll is not None:
+                from osu_skill_lab.application.skill_profile import inspect_skills
+
+                report = inspect_skills(data, beatmap, reference_dll, compare_nine)
+            elif tech and reference_dll is not None:
                 from osu_skill_lab.application.tech import inspect_tech
 
                 report = asdict(inspect_tech(data, beatmap, reference_dll, macro=macro))

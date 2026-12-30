@@ -48,9 +48,13 @@ class JumpRule:
 JUMP_RULE = JumpRule()
 
 
-def catalogue_patterns(beatmap: ParsedBeatmap, report: GameplayReport) -> PatternReport:
+def catalogue_patterns(
+    beatmap: ParsedBeatmap, report: GameplayReport, *, nine_note_streams: bool = False
+) -> PatternReport:
     """Five-note patterns, including slower wide snap aim sequences."""
-    baseline = measure_skill_patterns(beatmap, report, spaced_subsections=True)
+    baseline = measure_skill_patterns(
+        beatmap, report, spaced_subsections=True, nine_note_streams=nine_note_streams
+    )
     spans = [s for s in baseline.spans if s.candidate not in {"jump", "linear_jump"}]
     cuts = {s.cut_target_ms for s in spans if s.candidate == "cutstream"}
     for run in tapping_runs(report):
@@ -125,7 +129,7 @@ def catalogue_patterns(beatmap: ParsedBeatmap, report: GameplayReport) -> Patter
         spans.extend(_linear_spans(report, run, wide))
     return replace(
         baseline,
-        algorithm_version=CATALOGUE_VERSION,
+        algorithm_version=CATALOGUE_VERSION + ("-nine" if nine_note_streams else ""),
         spans=tuple(
             sorted(
                 (s for s in spans if s.note_count >= 5),
@@ -240,9 +244,16 @@ def _spacing_changes(report: GameplayReport, run: Sequence[Transition]) -> Itera
 
 
 def measure_skill_patterns(
-    beatmap: ParsedBeatmap, report: GameplayReport, *, spaced_subsections: bool = False
+    beatmap: ParsedBeatmap,
+    report: GameplayReport,
+    *,
+    spaced_subsections: bool = False,
+    nine_note_streams: bool = False,
 ) -> PatternReport:
-    baseline = measure_pattern_candidates(beatmap, report, spaced_subsections=spaced_subsections)
+    min_stream_notes = 9 if nine_note_streams else RULE.base.min_stream_notes
+    baseline = measure_pattern_candidates(
+        beatmap, report, spaced_subsections=spaced_subsections, min_stream_notes=min_stream_notes
+    )
     spans = [
         s for s in baseline.spans if s.candidate not in {"burst", "spaced_burst", "linear_jump"}
     ]
@@ -256,7 +267,7 @@ def measure_skill_patterns(
         circles = run[:-1] if run[-1].to_kind == "slider" else run
         spans.extend(s for s in _spacing_changes(report, circles) if s.cut_target_ms not in cuts)
         if (
-            not (4 <= len(run) <= 8)
+            not (4 <= len(run) < min_stream_notes - 1)
             or 1000 / median(t.onset_interval_ms for t in run) < RULE.base.stream_min_rate
         ):
             continue
@@ -283,7 +294,7 @@ def measure_skill_patterns(
         start = i + 1
     return replace(
         baseline,
-        algorithm_version=VERSION,
+        algorithm_version=VERSION + ("-nine" if nine_note_streams else ""),
         examined_circle_transitions=covered,
         spans=tuple(sorted(spans, key=lambda s: (s.start_ms, s.end_ms, s.candidate))),
     )
