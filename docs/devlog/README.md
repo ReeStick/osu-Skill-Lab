@@ -1,5 +1,18 @@
 # Devlog
 
+- 30.12, [ведущие паттерны](../experiments/weighted-roles.md).
+  На 339 из 122 668 публичных карт готовы снимки v3. Без массового пересчёта.
+  На State Of Mind #1746034 запрос State Of Mind stars>=7 tag=jumps
+  раньше выводил 9 тегов, теперь в пробном режиме один Jumps 93,93%.
+  Bursts 0,74% в деталях. Снимки .tools/before-DH.png и after-DH.png.
+  Проверены все страницы поиска и суммы по SR в обоих режимах без дублей.
+  Jumps 120/245, Streams 71/158, Bursts 108/244 (лидеры/вхождения).
+  pytest -q на lab_test с OSU_REFERENCE_DLL 549 passed, 11 skipped
+  (тестовый RabbitMQ и OSU_CURRENT_REFERENCE_DLL), затем тесты профиля
+  с тремя новыми граничными случаями 6 passed. Ruff, mypy src,
+  node --test tests/web/*.test.mjs, catalogue-browser.cjs и Chrome на
+  локальном API прошли. docker compose build api и up --wait api.
+
 - 30.12, фоновый каталог. В пробе с 100 ID на 100 тыс. ключей PostgreSQL
   вернул те же 51 совпадение за 10,6 мс одним запросом против 48,3 мс
   по одному ID. Пакеты требуют собрать ID страницы, зато сокращают обмен.
