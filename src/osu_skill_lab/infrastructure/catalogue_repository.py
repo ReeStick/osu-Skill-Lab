@@ -1,8 +1,10 @@
+import operator
 from dataclasses import asdict
 
 from sqlalchemy import and_, exists, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from osu_skill_lab.analysis.classifier import FAMILIES, MODEL_ID, TAGS
 from osu_skill_lab.analysis.difficulty import DIFFICULTY_CONFIGURATION, canonical_sha256
 from osu_skill_lab.analysis.map_skills import SKILLS
 from osu_skill_lab.application.catalogue import (
@@ -12,6 +14,7 @@ from osu_skill_lab.application.catalogue import (
     ClassifiedSkill,
     MapDetail,
     SkillVersion,
+    search_terms,
 )
 from osu_skill_lab.application.preparation import pipeline_identity
 from osu_skill_lab.application.segment_preparation import segment_configuration
@@ -22,6 +25,7 @@ from osu_skill_lab.infrastructure.models import (
     BeatmapInput,
     BeatmapSource,
     OsuBeatmapMatch,
+    TagPrediction,
 )
 from osu_skill_lab.infrastructure.segment_models import MapSkill, MapSkillCoverage, SegmentResult
 
@@ -66,6 +70,12 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         )
         .select_from(AnalysisResult)
         .join(BeatmapInput, BeatmapInput.id == AnalysisResult.input_id)
+        .outerjoin(
+            TagPrediction,
+            and_(
+                TagPrediction.analysis_id == AnalysisResult.id, TagPrediction.model_id == MODEL_ID
+            ),
+        )
         .outerjoin(OsuBeatmapMatch, OsuBeatmapMatch.input_id == BeatmapInput.id)
         .outerjoin(
             DifficultyResult,
@@ -95,11 +105,40 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             ),
         )
     )
-    if filters.q.strip():
+    words, bounds, query_tags = search_terms(filters.q)
+    columns = {
+        "sr": DifficultyResult.star_rating,
+        "star": DifficultyResult.star_rating,
+        "stars": DifficultyResult.star_rating,
+        "ar": AnalysisResult.approach_rate,
+        "od": AnalysisResult.overall_difficulty,
+        "cs": AnalysisResult.circle_size,
+        "hp": AnalysisResult.hp_drain_rate,
+        "bpm": AnalysisResult.red_bpm_max,
+        "length": AnalysisResult.object_start_span_ms / 1000,
+    }
+    comparisons = {
+        "<": operator.lt,
+        ">": operator.gt,
+        "=": operator.eq,
+        "==": operator.eq,
+        "<=": operator.le,
+        ">=": operator.ge,
+        "!=": operator.ne,
+    }
+    for key, op, value in bounds:
+        base = base.where(comparisons[op](columns[key], value))
+    for raw in set(filters.tag + query_tags):
+        name = raw.removeprefix("-").lower()
+        if name not in TAGS:
+            raise ValueError("Неизвестный тег")
+        match_tag = TagPrediction.tags.overlap([name, *FAMILIES.get(name, ())])
+        base = base.where(~match_tag if raw.startswith("-") else match_tag)
+    for word in words:
         base = base.where(
             or_(
                 *[
-                    column.icontains(filters.q.strip(), autoescape=True)
+                    column.icontains(word, autoescape=True)
                     for column in (
                         BeatmapInput.title,
                         BeatmapInput.artist,
@@ -122,8 +161,12 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             base = base.where(column >= low)
         if high is not None:
             base = base.where(column <= high)
-    count_base = base.subquery()
-    total = await session.scalar(select(func.count()).select_from(count_base))
+    count_base = base.add_columns(TagPrediction.analysis_id.label("classified_id")).subquery()
+    total, classified = (
+        await session.execute(
+            select(func.count(), func.count(count_base.c.classified_id)).select_from(count_base)
+        )
+    ).one()
     covered = await session.scalar(
         select(func.count()).select_from(count_base).where(count_base.c.snapshot_id.is_not(None))
     )
@@ -138,14 +181,14 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             ),
         )
     if filters.cursor:
-        value, raw_id = filters.cursor.split(":")
-        rank, row_id = float(value), int(raw_id)
+        raw_rank, raw_id = filters.cursor.split(":")
+        rank, row_id = float(raw_rank), int(raw_id)
         if not 0 <= rank <= 1 or row_id > 2**63 - 1:
             raise ValueError("Invalid catalogue cursor")
         base = base.where(or_(score < rank, and_(score == rank, AnalysisResult.id > row_id)))
     hits = (
         await session.execute(
-            base.add_columns(score)
+            base.add_columns(score, TagPrediction.tags)
             .order_by(score.desc(), AnalysisResult.id)
             .limit(filters.limit + 1)
         )
@@ -164,10 +207,11 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
     for skill in skills:
         tags.setdefault(skill.snapshot_id, []).append(coverage_value(skill))
     rows = []
-    for result, source, match, sr, snapshot_id, beatmap_id, _ in page:
+    for result, source, match, sr, snapshot_id, beatmap_id, _, predictions in page:
         rows.append(
             CatalogueRow(
                 analysis_id=result.id,
+                predictions=predictions,
                 title=match.title if match else source.title,
                 artist=match.artist if match else source.artist,
                 creator=match.set_creator if match else source.creator,
@@ -183,6 +227,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
     return CataloguePage(
         rows=rows,
         catalogue_maps=total or 0,
+        classified_maps=classified,
         covered_maps=covered or 0,
         next_cursor=f"{page[-1][6]}:{page[-1][0].id}" if len(hits) > filters.limit else None,
     )
@@ -221,4 +266,14 @@ async def detail(session: AsyncSession, analysis_id: int) -> MapDetail | None:
                 legacy_coverage={s.skill: s.coverage for s in legacy},
             )
         )
-    return MapDetail(analysis=record, current_identity=current_identity, versions=versions)
+    predictions = await session.scalar(
+        select(TagPrediction.tags).where(
+            TagPrediction.analysis_id == analysis_id, TagPrediction.model_id == MODEL_ID
+        )
+    )
+    return MapDetail(
+        predictions=predictions,
+        analysis=record,
+        current_identity=current_identity,
+        versions=versions,
+    )

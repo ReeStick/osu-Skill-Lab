@@ -1,19 +1,52 @@
 """Read contracts for the map catalogue."""
 
+import re
+import shlex
 from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata
+from osu_skill_lab.analysis.classifier import TAGS
 from osu_skill_lab.analysis.map_skills import SkillCoverage
 from osu_skill_lab.analysis.pattern_candidates import Kind
 from osu_skill_lab.application.contracts import AnalysisRecord
+
+NUMBER = re.compile(
+    r"(stars?|sr|ar|od|cs|hp|bpm|length)(>=|<=|!=|==|=|>|<)([0-9]{1,7}(?:[.][0-9]+)?)",
+    re.I,
+)
+
+
+def search_terms(query: str) -> tuple[list[str], list[tuple[str, str, float]], list[str]]:
+    words, bounds, tags = [], [], []
+    lexer = shlex.shlex(query, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = lexer.escape = ""
+    lexer.quotes = '"'
+    try:
+        tokens = list(lexer)
+    except ValueError as exc:
+        raise ValueError("Закройте кавычки в строке поиска") from exc
+    for token in tokens:
+        match = NUMBER.fullmatch(token)
+        if match:
+            name, op, value = match.groups()
+            bounds.append((name.lower(), op, float(value)))
+        elif token.lower().lstrip("-").startswith("tag="):
+            tags.append(("-" if token.startswith("-") else "") + token.split("=", 1)[1].lower())
+        elif re.match(r"^(stars?|sr|ar|od|cs|hp|bpm|length)[<>=!]", token, re.I):
+            raise ValueError("Проверьте числовой фильтр")
+        elif token:
+            words.append(token)
+    return words, bounds, tags
 
 
 class CatalogueFilters(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     q: str = Field(default="", max_length=200)
+    tag: list[str] = Field(default_factory=list, max_length=58)
     skill: Kind | None = None
     min_sr: float | None = Field(default=None, ge=0)
     max_sr: float | None = Field(default=None, ge=0)
@@ -60,11 +93,14 @@ class CatalogueRow(BaseModel):
     od: float
     current: bool
     tags: list[ClassifiedSkill]
+    predictions: list[str] | None = None
 
 
 class CataloguePage(BaseModel):
     rows: list[CatalogueRow]
     next_cursor: str | None
+    classified_maps: int = 0
+    available_tags: tuple[str, ...] = TAGS
     covered_maps: int
     catalogue_maps: int
 
@@ -76,6 +112,7 @@ class SkillVersion(BaseModel):
 
 
 class MapDetail(BaseModel):
+    predictions: list[str] | None = None
     analysis: AnalysisRecord
     current_identity: str | None
     versions: list[SkillVersion]

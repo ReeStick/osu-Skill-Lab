@@ -21,13 +21,18 @@
 </header>
 <main>
   <form id="filters">
-    <label class="search">Поиск<input name="q" placeholder="Название, исполнитель, маппер"></label>
-    <fieldset><legend>★ SR</legend><input name="min_sr" type="number" min="0" step="0.1" placeholder="От" aria-label="Минимальный SR"><span>—</span><input name="max_sr" type="number" min="0" step="0.1" placeholder="До" aria-label="Максимальный SR"></fieldset>
-    <fieldset><legend>AR</legend><input name="min_ar" type="number" min="0" max="10" step="0.1" placeholder="От" aria-label="Минимальный AR"><span>—</span><input name="max_ar" type="number" min="0" max="10" step="0.1" placeholder="До" aria-label="Максимальный AR"></fieldset>
-    <fieldset><legend>OD</legend><input name="min_od" type="number" min="0" max="10" step="0.1" placeholder="От" aria-label="Минимальный OD"><span>—</span><input name="max_od" type="number" min="0" max="10" step="0.1" placeholder="До" aria-label="Максимальный OD"></fieldset>
-    <label>Скиллсет<select id="family"><option value="">Любой</option><option value="jump">Jumps</option><option value="stream">Streams</option><option value="burst">Bursts</option></select></label>
-    <label>Подтип<select id="subtype" disabled><option value="">Любой</option></select></label>
-    <button class="primary">Найти</button>
+    <div class="query-line">
+      <input id="query" name="q" type="search" maxlength="200" autocomplete="off"
+        aria-label="Поиск карт" placeholder="Название, исполнитель, маппер или stars&gt;=7 ar&gt;9">
+      <select id="tag-picker" aria-label="Выбрать тег"><option value="">＋ Добавить тег</option></select>
+      <button type="reset">Сбросить</button>
+    </div>
+    <div id="picked"></div>
+    <div id="ranges"></div>
+    <details class="help"><summary>Как искать</summary>
+      <p>Пример <code>stars&gt;=7 ar&lt;10 tag="spaced streams" -tag=tech</code>. Доступны stars, sr, ar, od, cs, hp, bpm (максимум) и length (секунды между первой и последней нотой).</p>
+      <p>Все условия действуют вместе. Jumps, Streams и Bursts включают подтипы. Для исключения тега нажми на его название в фильтре.</p>
+    </details>
   </form>
   <p id="catalogue-status" class="muted" role="status"></p>
   <div class="layout">
@@ -42,13 +47,8 @@
         <p id="map-meta" class="muted"></p>
         <p id="map-stats" class="stats"></p>
         <p id="analysis-status" class="muted"></p>
-        <h2>Скиллсеты</h2>
+        <h2>Теги карты</h2>
         <div id="skills"></div>
-        <details id="comparison" hidden>
-          <summary>Сравнить версии</summary>
-          <label>Предыдущий расчёт<select id="version"></select></label>
-          <div id="version-result"></div>
-        </details>
         <details id="preview">
           <summary>Предпросмотр карты</summary>
           <section id="player" aria-label="Предпросмотр">

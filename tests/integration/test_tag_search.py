@@ -1,0 +1,72 @@
+from datetime import UTC, datetime
+
+import httpx
+import pytest
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+from osu_skill_lab.application.osu_metadata import OsuMetadata
+from osu_skill_lab.application.preparation import PreparedAnalysis, prepare_analysis
+from osu_skill_lab.config import Settings
+from osu_skill_lab.infrastructure.analysis_repository import save_analysis
+from osu_skill_lab.infrastructure.osu_repository import save_match
+from osu_skill_lab.main import create_app
+from tests.integration.test_segments import input_map
+
+pytestmark = pytest.mark.integration
+
+
+async def test_classified_catalogue(
+    migrated_engine: AsyncEngine, database_settings: Settings
+) -> None:
+    candidate = prepare_analysis(input_map(), True)
+    assert isinstance(candidate, PreparedAnalysis)
+    assert candidate.prediction and candidate.prediction.scores
+    tag = candidate.prediction.scores[0][0]
+    now = datetime.now(UTC)
+    async with async_sessionmaker(migrated_engine)() as session, session.begin():
+        saved = await save_analysis(session, candidate)
+        assert not (await save_analysis(session, candidate)).created
+        await save_match(
+            session,
+            saved.record.beatmap.input_id,
+            OsuMetadata(
+                123,
+                456,
+                candidate.source_md5.hex(),
+                "Verified",
+                "Artist",
+                "Mapper",
+                7,
+                "Difficulty",
+                "ranked",
+                now,
+                now,
+            ),
+        )
+    app = create_app(database_settings)
+    async with app.router.lifespan_context(app):
+        app.state.database.session_factory.configure(bind=migrated_engine)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            url = "/lab/api/catalogue"
+            response = await client.get(
+                url, params={"q": "Mapper Artist stars>=0 ar<=10", "tag": tag}
+            )
+            page = response.json()
+            assert page["classified_maps"] == 1, page
+            assert len(page["available_tags"]) == 58
+            assert tag in page["rows"][0]["predictions"]
+            conflict = await client.get(url, params=[("tag", tag), ("tag", "-" + tag)])
+            assert conflict.json()["rows"] == []
+            card = await client.get(f"/lab/api/analyses/{saved.record.id}")
+            assert card.json()["predictions"] == page["rows"][0]["predictions"]
+            for params in (
+                {"tag": "-" + tag},
+                {"q": "stars>100"},
+                {"q": "ar<0"},
+                {"q": "od!=8 od=8"},
+            ):
+                assert (await client.get(url, params=params)).json()["rows"] == []
+            assert (await client.get(url, params={"q": "stars>="})).status_code == 422
+            assert (await client.get(url, params={"tag": "unknown"})).status_code == 422

@@ -57,3 +57,37 @@ th, td { padding: 6px; border-bottom: 1px solid var(--line); text-align: left; }
 .play-controls, .source-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 [hidden] { display: none !important; }
 @media (max-width: 850px) { .layout { grid-template-columns: 1fr; } main { padding: 14px; } .card { grid-row: 1; } }
+
+#filters { display: grid; padding: 18px; background: var(--panel); border-radius: 12px; gap: 14px; }
+.query-line { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 10px; }
+#query { min-width: 0; padding: 12px 15px; }
+#query:focus, #tag-picker:focus { outline: 2px solid var(--accent); }
+#picked { display: flex; flex-wrap: wrap; gap: 8px; }
+#picked:empty { display: none; }
+.chip { background: #47334c; border-radius: 18px; }
+.chip button { padding: 4px 10px; background: transparent; border: 0; color: #ffd2e7; font-size: 14px; }
+.chip button:hover { text-decoration: underline; }
+.excluded { background: #5b3139; }
+#ranges { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 34px; }
+.range { color: var(--muted); font-size: 14px; }
+.range span { float: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.track { position: relative; height: 24px; }
+.track::before { content: ""; position: absolute; inset: 10px 6px; border-radius: 4px;
+  background: linear-gradient(to right,var(--line) var(--lo),var(--accent) var(--lo) var(--hi),var(--line) var(--hi)); }
+.track input { appearance: none; pointer-events: none; position: absolute; inset: 0; width: 100%; margin: 0; padding: 0; border: 0; background: transparent; }
+.track input::-webkit-slider-thumb { appearance: none; pointer-events: auto; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); cursor: ew-resize; }
+.track input::-moz-range-thumb { pointer-events: auto; background: var(--accent); cursor: ew-resize; }
+.help { color: var(--muted); font-size: 13px; }
+.help code { color: var(--accent); }
+.brand { color: var(--accent); }
+#catalogue-status { white-space: pre-wrap; }
+@media (max-width: 700px) {
+  header { padding: 14px; }
+  .brand { font-size: 18px; }
+  #filters { padding: 12px; }
+  .query-line { grid-template-columns: minmax(0,1fr) auto; }
+  #query { grid-column: 1 / -1; }
+  #ranges { grid-template-columns: 1fr; gap: 6px; }
+  #tag-picker { width: 100%; }
+  .card:has(#map-detail[hidden]) { display: none; }
+}
