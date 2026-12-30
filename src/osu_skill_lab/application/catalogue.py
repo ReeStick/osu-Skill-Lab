@@ -88,12 +88,19 @@ class CatalogueRow(BaseModel):
     creator: str
     difficulty_name: str
     beatmap_id: int | None
+    beatmap_set_id: int | None = None
     sr: float | None
     ar: float
     od: float
     current: bool
     tags: list[ClassifiedSkill]
     predictions: list[str] | None = None
+
+
+class StyleOverview(BaseModel):
+    # Index i represents [i, i+1), the final bucket includes all ratings >= 10.
+    counts: dict[str, list[int]]
+    rated_maps: int
 
 
 class CataloguePage(BaseModel):

@@ -1,7 +1,8 @@
 import operator
 from dataclasses import asdict
+from typing import Any
 
-from sqlalchemy import and_, exists, func, literal, or_, select
+from sqlalchemy import Select, and_, exists, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.analysis.classifier import FAMILIES, MODEL_ID, TAGS
@@ -14,6 +15,7 @@ from osu_skill_lab.application.catalogue import (
     ClassifiedSkill,
     MapDetail,
     SkillVersion,
+    StyleOverview,
     search_terms,
 )
 from osu_skill_lab.application.preparation import pipeline_identity
@@ -47,7 +49,7 @@ def coverage_value(row: MapSkillCoverage) -> ClassifiedSkill:
     )
 
 
-async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> CataloguePage:
+def public_catalogue() -> Select[Any]:
     algorithm, parser, configuration = pipeline_identity()
     current_config = canonical_sha256(segment_configuration())
     source_id = (
@@ -59,7 +61,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         .scalar_subquery()
     )
     # Only source-backed inputs or official checksum matches enter the public catalogue.
-    base = (
+    return (
         select(
             AnalysisResult,
             BeatmapInput,
@@ -105,6 +107,43 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             ),
         )
     )
+
+
+def tag_filter(name: str) -> Any:
+    return TagPrediction.tags.overlap([name, *FAMILIES.get(name, ())])
+
+
+async def styles(session: AsyncSession) -> StyleOverview:
+    # Each difficulty counts once per family, even if several subtypes match.
+    rating = DifficultyResult.star_rating
+    bucket = func.least(10, func.floor(rating))
+    statement = (
+        public_catalogue()
+        .with_only_columns(
+            bucket, func.count(), *(func.count().filter(tag_filter(name)) for name in TAGS)
+        )
+        .where(rating >= 0, TagPrediction.analysis_id.is_not(None))
+        .group_by(bucket)
+    )
+    counts = {name: [0] * 11 for name in TAGS}
+    total = 0
+    for level, size, *values in await session.execute(statement):
+        total += size
+        for name, count in zip(TAGS, values, strict=True):
+            counts[name][int(level)] = count
+    return StyleOverview(counts=counts, rated_maps=total)
+
+
+async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> CataloguePage:
+    base = public_catalogue()
+    source_set = (
+        select(BeatmapSource.metadata_beatmap_set_id)
+        .where(BeatmapSource.input_id == BeatmapInput.id)
+        .order_by(BeatmapSource.id)
+        .limit(1)
+        .correlate(BeatmapInput)
+        .scalar_subquery()
+    )
     words, bounds, query_tags = search_terms(filters.q)
     columns = {
         "sr": DifficultyResult.star_rating,
@@ -132,7 +171,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         name = raw.removeprefix("-").lower()
         if name not in TAGS:
             raise ValueError("Неизвестный тег")
-        match_tag = TagPrediction.tags.overlap([name, *FAMILIES.get(name, ())])
+        match_tag = tag_filter(name)
         base = base.where(~match_tag if raw.startswith("-") else match_tag)
     for word in words:
         base = base.where(
@@ -188,7 +227,9 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         base = base.where(or_(score < rank, and_(score == rank, AnalysisResult.id > row_id)))
     hits = (
         await session.execute(
-            base.add_columns(score, TagPrediction.tags)
+            base.add_columns(
+                score, TagPrediction.tags, func.coalesce(OsuBeatmapMatch.beatmap_set_id, source_set)
+            )
             .order_by(score.desc(), AnalysisResult.id)
             .limit(filters.limit + 1)
         )
@@ -207,7 +248,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
     for skill in skills:
         tags.setdefault(skill.snapshot_id, []).append(coverage_value(skill))
     rows = []
-    for result, source, match, sr, snapshot_id, beatmap_id, _, predictions in page:
+    for result, source, match, sr, snapshot_id, beatmap_id, _, predictions, set_id in page:
         rows.append(
             CatalogueRow(
                 analysis_id=result.id,
@@ -217,6 +258,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
                 creator=match.set_creator if match else source.creator,
                 difficulty_name=match.difficulty_name if match else source.difficulty_name,
                 beatmap_id=beatmap_id,
+                beatmap_set_id=set_id,
                 sr=sr,
                 ar=result.approach_rate,
                 od=result.overall_difficulty,

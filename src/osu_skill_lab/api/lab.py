@@ -8,7 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot
 from osu_skill_lab.api.dependencies import get_session
-from osu_skill_lab.application.catalogue import CatalogueFilters, CataloguePage, MapDetail
+from osu_skill_lab.application.catalogue import (
+    CatalogueFilters,
+    CataloguePage,
+    MapDetail,
+    StyleOverview,
+)
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.sources import MirrorError
 from osu_skill_lab.infrastructure import (
@@ -27,6 +32,11 @@ AnalysisId = Annotated[int, PathParameter(gt=0, le=2**63 - 1)]
 @router.get("/", include_in_schema=False)
 async def index() -> FileResponse:
     return FileResponse(ASSETS / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/api/styles")
+async def styles(session: Session) -> StyleOverview:
+    return await catalogue_repository.styles(session)
 
 
 @router.get("/api/catalogue")

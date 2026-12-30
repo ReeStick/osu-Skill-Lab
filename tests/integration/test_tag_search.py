@@ -2,12 +2,15 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from osu_skill_lab.application.osu_metadata import OsuMetadata
 from osu_skill_lab.application.preparation import PreparedAnalysis, prepare_analysis
 from osu_skill_lab.config import Settings
 from osu_skill_lab.infrastructure.analysis_repository import save_analysis
+from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult
+from osu_skill_lab.infrastructure.models import TagPrediction
 from osu_skill_lab.infrastructure.osu_repository import save_match
 from osu_skill_lab.main import create_app
 from tests.integration.test_segments import input_map
@@ -57,6 +60,19 @@ async def test_classified_catalogue(
             assert page["classified_maps"] == 1, page
             assert len(page["available_tags"]) == 58
             assert tag in page["rows"][0]["predictions"]
+            row = page["rows"][0]
+            assert row["beatmap_set_id"] == 456
+            overview = (await client.get("/lab/api/styles")).json()
+            assert overview["rated_maps"] == 1
+            assert len(overview["counts"]) == 58
+            bucket = min(10, int(row["sr"]))
+            assert overview["counts"][tag][bucket] == 1
+            for name, cells in overview["counts"].items():
+                assert sum(cells) <= 1
+                if cells[bucket]:
+                    q = f"stars>={bucket}" + (f" stars<{bucket + 1}" if bucket < 10 else "")
+                    match = await client.get(url, params={"q": q, "tag": name})
+                    assert match.json()["catalogue_maps"] == 1
             conflict = await client.get(url, params=[("tag", tag), ("tag", "-" + tag)])
             assert conflict.json()["rows"] == []
             card = await client.get(f"/lab/api/analyses/{saved.record.id}")
@@ -70,3 +86,23 @@ async def test_classified_catalogue(
                 assert (await client.get(url, params=params)).json()["rows"] == []
             assert (await client.get(url, params={"q": "stars>="})).status_code == 422
             assert (await client.get(url, params={"tag": "unknown"})).status_code == 422
+
+            # Controlled SR boundaries and two matching subtypes on the same difficulty.
+            for sr, level in [(6.999, 6), (7.0, 7), (11.2, 10)]:
+                async with async_sessionmaker(migrated_engine)() as session, session.begin():
+                    await session.execute(
+                        update(DifficultyResult)
+                        .where(DifficultyResult.input_id == saved.record.beatmap.input_id)
+                        .values(star_rating=sr)
+                    )
+                    await session.execute(
+                        update(TagPrediction)
+                        .where(TagPrediction.analysis_id == saved.record.id)
+                        .values(tags=["large jumps", "short jumps"], scores=[0.6, 0.7])
+                    )
+                summary = (await client.get("/lab/api/styles")).json()
+                assert summary["counts"]["jumps"][level] == 1
+                assert sum(summary["counts"]["jumps"]) == 1
+                params = {"q": "stars>=6 stars<7", "tag": "jumps"}
+                found = (await client.get(url, params=params)).json()
+                assert found["catalogue_maps"] == int(level == 6)
