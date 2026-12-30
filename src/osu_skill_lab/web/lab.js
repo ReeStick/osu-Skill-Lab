@@ -305,19 +305,23 @@ $("card").onclick = event => {
       event.clientY < box.top || event.clientY > box.bottom) $("card").close();
 };
 
-async function loadCatalogue(append = false) {
+async function loadCatalogue(append = false, silent = false) {
   const token = ++catalogueToken;
-  const query = new URLSearchParams();
+  const query = new URLSearchParams({newest:"true"});
   for (const [k,v] of new FormData($("filters"))) if (v.trim()) query.set(k,v);
   for (const [name, exclude] of picked) query.append("tag", (exclude ? "-" : "") + name);
   if (append && cursor) query.set("cursor",cursor);
-  $("catalogue-status").textContent = "Загружаем каталог…";
+  if (!silent) $("catalogue-status").textContent = "Загружаем каталог…";
   $("more").disabled = true;
   try {
     const page = await api("/catalogue?" + query);
     if (token !== catalogueToken) return;
     if (picker.options.length === 1) populate(page.available_tags);
-    if (!append) $("map-list").replaceChildren();
+    if (silent && !canRefresh()) return;
+    if (!append) {
+      $("map-list").replaceChildren();
+      $("sync-refresh").hidden = true;
+    }
     for (const row of page.rows) $("map-list").append(mapCard(row));
     cursor = page.next_cursor;
     $("more").hidden = !cursor;
@@ -325,7 +329,7 @@ async function loadCatalogue(append = false) {
       ? "Карт · " + page.catalogue_maps.toLocaleString("ru") + "   /   С прогнозом · " + page.classified_maps.toLocaleString("ru")
       : "По выбранным параметрам карт нет";
   } catch (error) {
-    if (token !== catalogueToken) return;
+    if (token !== catalogueToken || silent) return;
     if (!append) {
       $("map-list").replaceChildren();
       $("more").hidden = true;
@@ -420,4 +424,62 @@ async function importMap(url, file=null) {
 }
 $("import-id").onsubmit=e=>{e.preventDefault();importMap("/imports/hinamizawa/"+new FormData(e.target).get("id"));};
 $("upload-files").onchange=e=>{if(e.target.files[0]) importMap("/analyses",e.target.files[0]);};
+// Keep the reading position, selected map, keyboard focus and extra pages intact.
+let revision = null;
+let pending = false;
+function canRefresh() {
+  return !document.hidden && !$("card").open && !$("import").open &&
+    window.scrollY < 60 && !$("map-list").contains(document.activeElement) &&
+    $("map-list").childElementCount <= 30 && document.activeElement !== input;
+}
+async function checkSync() {
+  if (pending || document.hidden) return;
+  pending = true;
+  try {
+    const status = await api("/sync");
+    const strip = $("sync-strip");
+    if (status.archive) {
+      strip.hidden = false;
+      const total = status.imported.toLocaleString("ru");
+      $("sync-state").textContent = status.completed_at
+        ? (status.checked_at ? "Новые карты проверены " + new Date(status.checked_at).toLocaleString("ru") : "Архив загружен · Проверяем новые карты")
+        : "Импорт data.ppy.sh · добавлено " + total + " · обработано " +
+          (status.imported + status.skipped).toLocaleString("ru");
+      strip.toggleAttribute("data-error", Boolean(status.issue));
+      const warning = status.issue ? "Отказ в доступе (401/403) · " +
+        (status.issue === "mirror_forbidden" ? "Hinamizawa" : "data.ppy.sh") : "";
+      if ($("sync-alert").textContent !== warning) $("sync-alert").textContent = warning;
+    }
+    const changed = revision !== null && revision !== status.revision;
+    revision = status.revision;
+    if (changed) $("sync-refresh").hidden = false;
+    if ($("sync-refresh").hidden || !canRefresh() || $("more").disabled) return;
+    if ($("browse").hidden) {
+      await loadCatalogue(false,true);
+    } else if ($("matrix").parentElement.scrollTop === 0 &&
+               !$("matrix").contains(document.activeElement)) {
+      const token = ++overviewToken;
+      const data = await api("/styles");
+      if (token === overviewToken && !$("browse").hidden && canRefresh() &&
+          !$("matrix").contains(document.activeElement) && !$("matrix").parentElement.scrollTop) {
+        renderMatrix(data);
+        $("sync-refresh").hidden = true;
+      }
+    }
+  } catch {
+    // A disconnected tab retries without removing results or the active query.
+    if (!$("sync-strip").hidden) {
+      $("sync-strip").setAttribute("data-error","");
+      $("sync-state").textContent = "Нет связи с каталогом · повторяем подключение";
+    }
+  } finally { pending = false; }
+}
+$("sync-refresh").onclick = () => {
+  $("sync-refresh").hidden = true;
+  if ($("browse").hidden) loadCatalogue();
+  else showBrowse();
+};
+document.addEventListener("visibilitychange",checkSync);
+setInterval(checkSync,10000);
+checkSync();
 loadCatalogue();

@@ -171,3 +171,9 @@ body:has(dialog[open]) { overflow:hidden; }
   #matrix th:first-child { min-width:108px; font-size:14px; padding:8px; overflow-wrap:anywhere; }
   #matrix button { padding:9px; min-width:66px; }
 }
+
+#sync-strip { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; margin-top:14px; font-size:13px; color:var(--muted); }
+#sync-state::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; background:#7ce6bc; }
+#sync-strip[data-error] #sync-state::before { background:#ff8a80; }
+#sync-alert { color:#ffa49d; }
+#sync-refresh { padding:5px 10px; font-size:13px; color:var(--rose); }

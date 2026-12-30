@@ -13,6 +13,7 @@ from osu_skill_lab.application.catalogue import (
     CataloguePage,
     MapDetail,
     StyleOverview,
+    SyncStatus,
 )
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.sources import MirrorError
@@ -32,6 +33,12 @@ AnalysisId = Annotated[int, PathParameter(gt=0, le=2**63 - 1)]
 @router.get("/", include_in_schema=False)
 async def index() -> FileResponse:
     return FileResponse(ASSETS / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@router.get("/api/sync")
+async def sync_status(session: Session, response: Response) -> SyncStatus:
+    response.headers["Cache-Control"] = "no-store"
+    return await catalogue_repository.sync_status(session)
 
 
 @router.get("/api/styles")

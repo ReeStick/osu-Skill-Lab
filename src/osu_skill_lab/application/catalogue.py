@@ -3,6 +3,7 @@
 import re
 import shlex
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -45,6 +46,7 @@ def search_terms(query: str) -> tuple[list[str], list[tuple[str, str, float]], l
 
 class CatalogueFilters(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    newest: bool = False
     q: str = Field(default="", max_length=200)
     tag: list[str] = Field(default_factory=list, max_length=58)
     skill: Kind | None = None
@@ -95,6 +97,16 @@ class CatalogueRow(BaseModel):
     current: bool
     tags: list[ClassifiedSkill]
     predictions: list[str] | None = None
+
+
+class SyncStatus(BaseModel):
+    revision: int
+    imported: int
+    skipped: int
+    archive: str | None
+    completed_at: datetime | None
+    checked_at: datetime | None
+    issue: str | None
 
 
 class StyleOverview(BaseModel):

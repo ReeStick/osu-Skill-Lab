@@ -16,12 +16,14 @@ from osu_skill_lab.application.catalogue import (
     MapDetail,
     SkillVersion,
     StyleOverview,
+    SyncStatus,
     search_terms,
 )
 from osu_skill_lab.application.preparation import pipeline_identity
 from osu_skill_lab.application.segment_preparation import segment_configuration
 from osu_skill_lab.infrastructure import analysis_repository, segment_repository
 from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult
+from osu_skill_lab.infrastructure.job_models import CatalogueSync
 from osu_skill_lab.infrastructure.models import (
     AnalysisResult,
     BeatmapInput,
@@ -113,24 +115,44 @@ def tag_filter(name: str) -> Any:
     return TagPrediction.tags.overlap([name, *FAMILIES.get(name, ())])
 
 
+async def sync_status(session: AsyncSession) -> SyncStatus:
+    state = await session.get(CatalogueSync, 1)
+    revision = await session.scalar(select(func.max(BeatmapSource.id)))
+    return SyncStatus(
+        revision=revision or 0,
+        imported=state.imported if state else 0,
+        skipped=state.skipped if state else 0,
+        archive=state.archive if state else None,
+        completed_at=state.completed_at if state else None,
+        checked_at=state.checked_at if state else None,
+        issue=state.issue if state else None,
+    )
+
+
 async def styles(session: AsyncSession) -> StyleOverview:
     # Each difficulty counts once per family, even if several subtypes match.
     rating = DifficultyResult.star_rating
     bucket = func.least(10, func.floor(rating))
     statement = (
         public_catalogue()
-        .with_only_columns(
-            bucket, func.count(), *(func.count().filter(tag_filter(name)) for name in TAGS)
-        )
+        .with_only_columns(bucket, TagPrediction.tags, func.count())
         .where(rating >= 0, TagPrediction.analysis_id.is_not(None))
-        .group_by(bucket)
+        .group_by(bucket, TagPrediction.tags)
     )
     counts = {name: [0] * 11 for name in TAGS}
+    parents: dict[str, set[str]] = {}
+    for family, members in FAMILIES.items():
+        for member in members:
+            parents.setdefault(member, set()).add(family)
     total = 0
-    for level, size, *values in await session.execute(statement):
+    for level, tags, size in await session.execute(statement):
         total += size
-        for name, count in zip(TAGS, values, strict=True):
-            counts[name][int(level)] = count
+        names = set(tags)
+        for tag in tags:
+            if tag in parents:
+                names.update(parents[tag])
+        for name in names.intersection(counts):
+            counts[name][int(level)] += size
     return StyleOverview(counts=counts, rated_maps=total)
 
 
@@ -201,14 +223,15 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         if high is not None:
             base = base.where(column <= high)
     count_base = base.add_columns(TagPrediction.analysis_id.label("classified_id")).subquery()
-    total, classified = (
+    total, classified, covered = (
         await session.execute(
-            select(func.count(), func.count(count_base.c.classified_id)).select_from(count_base)
+            select(
+                func.count(),
+                func.count(count_base.c.classified_id),
+                func.count(count_base.c.snapshot_id),
+            ).select_from(count_base)
         )
     ).one()
-    covered = await session.scalar(
-        select(func.count()).select_from(count_base).where(count_base.c.snapshot_id.is_not(None))
-    )
     score = MapSkillCoverage.difficulty_share if filters.skill else literal(0.0)
     if filters.skill:
         base = base.join(
@@ -224,13 +247,16 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         rank, row_id = float(raw_rank), int(raw_id)
         if not 0 <= rank <= 1 or row_id > 2**63 - 1:
             raise ValueError("Invalid catalogue cursor")
-        base = base.where(or_(score < rank, and_(score == rank, AnalysisResult.id > row_id)))
+        after_id = AnalysisResult.id < row_id if filters.newest else AnalysisResult.id > row_id
+        base = base.where(or_(score < rank, and_(score == rank, after_id)))
     hits = (
         await session.execute(
             base.add_columns(
                 score, TagPrediction.tags, func.coalesce(OsuBeatmapMatch.beatmap_set_id, source_set)
             )
-            .order_by(score.desc(), AnalysisResult.id)
+            .order_by(
+                score.desc(), AnalysisResult.id.desc() if filters.newest else AnalysisResult.id
+            )
             .limit(filters.limit + 1)
         )
     ).all()

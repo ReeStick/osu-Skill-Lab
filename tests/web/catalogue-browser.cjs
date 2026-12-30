@@ -21,8 +21,12 @@ const card = {predictions:row.predictions,analysis:{id:1,beatmap:{...row,sha256:
   difficulty_snapshots:[{status:"complete",configuration:{provider:"rosu-pp-py"},values:{star_rating:5.2}}]},
   current_identity:null,versions:[]};
 function json(res,value){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(value));}
+let revision = 1;
 function handler(req,res) {
   const url = new URL(req.url,"http://localhost");
+  if (url.pathname==="/lab/api/sync") {
+    return json(res,{archive:"test",revision,imported:revision,skipped:0,issue:revision===3?"mirror_forbidden":null});
+  }
   if (url.pathname==="/lab/api/styles") {
     const jumps = Array(11).fill(0);
     jumps[5] = 1;
@@ -57,6 +61,7 @@ async function main(){
     await page.locator("#tag-picker option[value=jumps]").waitFor({state:"attached"});
     await page.selectOption("#tag-picker","jumps");
     if (!live) {
+      await page.getByText("Импорт data.ppy.sh",{exact:false}).waitFor();
       await page.click("#expand");
       const bpm = page.getByLabel("BPM от",{exact:true});
       await bpm.fill("180");
@@ -88,7 +93,18 @@ async function main(){
     if (!live) {
       await page.locator("#skills").getByRole("button",{name:"Large Jumps",exact:true}).waitFor();
       if(process.env.OSU_LAB_SMOKE_SCREENSHOT) await page.screenshot({path:process.env.OSU_LAB_SMOKE_SCREENSHOT,fullPage:true});
+      revision=2;
+      await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+      await page.locator("#sync-refresh").waitFor();
+      assert(await page.locator("#card").isVisible());
       await page.keyboard.press("Escape");
+      await page.click("#sync-refresh");
+      await page.locator("#sync-refresh").waitFor({state:"hidden"});
+      revision=3;
+      const refreshed=page.waitForRequest(r=>r.url().includes("/api/catalogue?")&&r.url().includes("newest=true"));
+      await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+      await page.locator("#sync-alert").getByText("Отказ в доступе",{exact:false}).waitFor();
+      await refreshed;
       await page.locator("#picked button").first().click();
       await page.getByText("По выбранным параметрам карт нет").waitFor();
       await page.getByRole("button",{name:"Сбросить"}).click();

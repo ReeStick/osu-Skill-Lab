@@ -53,6 +53,10 @@ async def test_classified_catalogue(
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as client:
             url = "/lab/api/catalogue"
+            status = (await client.get("/lab/api/sync")).json()
+            assert status["issue"] is None
+            newest = (await client.get(url, params={"newest": "true"})).json()
+            assert newest["rows"][0]["analysis_id"] == saved.record.id
             response = await client.get(
                 url, params={"q": "Mapper Artist stars>=0 ar<=10", "tag": tag}
             )
