@@ -4,6 +4,10 @@
 [Ход анализа тегов и обоснование решений](docs/tag-analysis.md) ·
 [Контракт](docs/architecture/catalogue-segments.md) · [Новые навыки](docs/architecture/skill-taxonomy.md) · [Аудит](docs/experiments/skill-audit.md) · [Devlog](docs/devlog/README.md).
 
+- [ ] Поиск по тегам всей сложности без привязки к таймкодам.
+  После [пробы Scoutsu](docs/experiments/scoutsu-21.md) сравнить выдачу
+  с текущей на независимых оценках и измерить охват по статусам и форматам.
+
 Главный критерий рекомендаций — **macro-F0.5** с приоритетом precision.
 В начале отчёта коротко сравнить precision, recall, F1 и F0.5 на одних
 примерах, размеры выборок и разрыв между тестом и валидацией в п.п.

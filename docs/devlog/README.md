@@ -1,5 +1,10 @@
 # Devlog
 
+- 30.12, [Scoutsu](../experiments/scoutsu-21.md). На 30 из 40 тестовых
+  сложностей сравнили точный тег и семейство. Slomana нашлась по Large
+  Jumps. Recall Jumps вырос с 0/15 до 15/15, Streams с 11/15 до 13/15.
+  Команды и ограничения в отчёте. Валидацию и /lab не меняли.
+
 - 29.12, [Consistency](../tags/consistency.md), этап 0. Локальные
   `consistency19_draw.py` и `consistency19_pack.py` подготовили восемь
   примеров v14 NoMod по пулам OWC, seed 19291226. Увеличили допустимый
