@@ -67,7 +67,9 @@
 
 Проверить отдельный файл с закреплённой OsuReference.dll без изменения БД
 можно командой `osu-skill-lab inspect-skills map.osu --reference-dll OsuReference.dll --compare-nine`.
-Флаг добавляет сравнение с сериями от девяти голов.
+Флаг добавляет [сравнение двух вариантов](docs/experiments/weighted-34.md)
+с сериями от девяти голов. В experimental_nine_with_bursts сохраняются
+девятинотные бёрсты, если те же девять голов не образуют стрим.
 
 ## Запуск
 
