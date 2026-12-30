@@ -112,6 +112,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "inspect-skills", help="Rank NoMod pattern families by difficulty share"
     )
     skills.add_argument("source", type=Path)
+    skills.add_argument(
+        "--candidates", action="store_true", help="Inspect experimental skill evidence"
+    )
     skills.add_argument("--reference-dll", type=Path, required=True)
     skills.add_argument(
         "--compare-nine",
@@ -181,6 +184,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             reference_dll=args.reference_dll,
             skills=True,
             compare_nine=args.compare_nine,
+            skill_candidates=args.candidates,
         )
     if args.command == "inspect-tech":
         return _inspect_osu(
@@ -333,6 +337,7 @@ def _inspect_osu(
     pattern_candidates: bool = False,
     skills: bool = False,
     compare_nine: bool = False,
+    skill_candidates: bool = False,
     tech: bool = False,
     macro: bool = False,
 ) -> int:
@@ -367,7 +372,9 @@ def _inspect_osu(
             if skills and reference_dll is not None:
                 from osu_skill_lab.application.skill_profile import inspect_skills
 
-                report = inspect_skills(data, beatmap, reference_dll, compare_nine)
+                report = inspect_skills(
+                    data, beatmap, reference_dll, compare_nine, experimental=skill_candidates
+                )
             elif tech and reference_dll is not None:
                 from osu_skill_lab.application.tech import inspect_tech
 

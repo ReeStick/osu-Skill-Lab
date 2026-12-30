@@ -168,6 +168,14 @@ def inspect_segments(
     )
 
 
+def decode_skill_geometry(
+    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path
+) -> tuple[tuple[GameplayObject, ...], tuple[EngineMovement, ...], tuple[VisualObject, ...]]:
+    report = _reference_report(data, beatmap, reference_dll, gameplay=True, visual=True)
+    objects, preprocessing = _decode_gameplay(report)
+    return objects, preprocessing, _decode_visual(report)
+
+
 def inspect_catalogue(
     data: bytes,
     beatmap: ParsedBeatmap,

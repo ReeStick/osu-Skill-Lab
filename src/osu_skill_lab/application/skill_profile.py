@@ -3,8 +3,10 @@
 from dataclasses import asdict
 from pathlib import Path
 
+from osu_skill_lab.analysis import skill_candidates, tech_macro, visual_context
 from osu_skill_lab.analysis import skill_profile as sp
 from osu_skill_lab.analysis.difficulty import canonical_sha256
+from osu_skill_lab.analysis.gameplay import measure_gameplay
 from osu_skill_lab.analysis.map_skills import MIN_NOTES
 from osu_skill_lab.analysis.models import ParsedBeatmap, Spinner
 from osu_skill_lab.analysis.pattern_candidates import PatternSpan
@@ -14,14 +16,30 @@ from osu_skill_lab.analysis.skill_patterns import (
     retain_nine_note_bursts,
 )
 from osu_skill_lab.application.segment_preparation import segment_configuration
+from osu_skill_lab.infrastructure import reference_geometry as ref
 from osu_skill_lab.infrastructure.difficulty_engine import calculate_strain_profile
 from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
 
 
 def inspect_skills(
-    data: bytes, beatmap: ParsedBeatmap, reference_dll: Path, compare_nine: bool = False
+    data: bytes,
+    beatmap: ParsedBeatmap,
+    reference_dll: Path,
+    compare_nine: bool = False,
+    *,
+    experimental: bool = False,
 ) -> dict[str, object]:
-    gameplay = inspect_gameplay(data, beatmap, reference_dll)
+    if experimental:
+        geom, engine, paths = ref.decode_skill_geometry(data, beatmap, reference_dll)
+        gameplay = measure_gameplay(
+            beatmap,
+            geom,
+            engine,
+            upstream_revision=ref.UPSTREAM_REVISION,
+            package_version=ref.PACKAGE_VERSION,
+        )
+    else:
+        gameplay = inspect_gameplay(data, beatmap, reference_dll)
     profile = calculate_strain_profile(data, beatmap)
     objects = beatmap.hit_objects
     times = tuple(o.start_time_ms for o in objects)
@@ -33,6 +51,20 @@ def inspect_skills(
         active=sp.ACTIVE,
         compare_nine=compare_nine,
     )
+    if experimental:
+        visual = visual_context.measure_visual_context(
+            beatmap,
+            paths,
+            None,
+            upstream_revision=ref.UPSTREAM_REVISION,
+            package_version=ref.PACKAGE_VERSION,
+        )
+        macro = tech_macro.compare_tech(gameplay, geom, profile).macro_tech
+        config.update(
+            candidates=skill_candidates.VERSION,
+            macro=macro.configuration,
+            visual=visual.algorithm_version,
+        )
     if compare_nine:
         config["burst_variant"] = NINE_WITH_BURSTS
     result: dict[str, object] = dict(
@@ -58,10 +90,24 @@ def inspect_skills(
         return [asdict(r) for r in sp.classify(times, heads, spans, profile)]
 
     baseline = candidates(False)
-    result["families"] = classify(baseline)
+    families = sp.classify(times, heads, baseline, profile)
+    result["families"] = [asdict(r) for r in families]
+    result["distribution"] = asdict(sp.distribution(times, baseline, profile))
     if compare_nine:
         nine = candidates(True)
         result["experimental_nine"] = classify(nine)
         result["burst_variant"] = NINE_WITH_BURSTS
         result["experimental_nine_with_bursts"] = classify(retain_nine_note_bursts(baseline, nine))
+    if experimental:
+        measures = skill_candidates.measure(beatmap, gameplay, geom, paths, visual.heads, profile)
+        result["candidate_roles"] = skill_candidates.candidate_roles(families, measures)
+        result["candidate_version"] = skill_candidates.VERSION
+        result["candidate_tags"] = skill_candidates.NAMES
+        result["candidate_evidence"] = [asdict(m) for m in measures]
+        result["tech"] = {
+            "version": tech_macro.VERSION,
+            "is_candidate": macro.is_candidate,
+            "difficulty_share": macro.difficulty_share,
+            "windows": macro.matching_windows,
+        }
     return result
