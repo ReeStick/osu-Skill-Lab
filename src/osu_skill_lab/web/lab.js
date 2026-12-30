@@ -41,19 +41,18 @@ scopePicker.onchange = () => {
   displayTags();
   refresh();
 };
-function weightedTags(items, details=false) {
+function weightedTags(items) {
   if (!items) return el("span","Нет расчёта v3","muted");
   const box=el("div",null,"tag-list");
   for (const item of items) {
-    if (!details && scope==="primary" && item.role==="present") continue;
-    const label={primary:"Ведущий",secondary:"Дополнительный",present:"Встречается"}[item.role];
-    const button=el("button",titleCase(item.tag)+" · "+(item.difficulty_share*100).toLocaleString("ru",{maximumFractionDigits:2})+"%","tag "+item.role);
+    const label=scopeNames[item.role];
+    const button=el("button",titleCase(item.tag)+" · "+percent(item.difficulty_share),"tag "+item.role);
+    button.dataset.family=item.tag;
     button.title=label+" · Эпизодов "+item.episodes+" · Нот "+(item.note_coverage*100).toFixed(1)+"%";
-    if (details) button.textContent=label+" · "+button.textContent;
+    button.textContent=label+" · "+button.textContent;
     button.onclick=()=>{
-      if ($("card").open) $("card").close();
-      if (item.role!=="primary" && scope==="primary") {
-        scopePicker.value="any";
+      if (scope==="model" || (item.role!=="primary" && scope==="primary")) {
+        scopePicker.value=item.role==="primary" ? "primary" : "any";
         scopePicker.dispatchEvent(new Event("change"));
       }
       addTag(item.tag);
@@ -61,7 +60,7 @@ function weightedTags(items, details=false) {
     };
     box.append(button);
   }
-  if (!items.some(item=>item.role==="primary")) box.prepend(el("span","Без ведущего паттерна","muted"));
+
   return box;
 }
 const titleCase = name => name.replace(/\b[a-z]/g, c => c.toUpperCase()).replace("Bpm","BPM");
@@ -69,6 +68,7 @@ let timer;
 function refresh() {
   clearTimeout(timer);
   ++catalogueToken;
+  clearTimeout(previewTimer);
   cursor = null;
   $("more").hidden = true;
   timer = setTimeout(() => loadCatalogue(), 240);
@@ -109,7 +109,6 @@ function tags(list, interactive = false) {
     const tag = el(interactive ? "button" : "span", titleCase(name), "tag");
     if (interactive) {
       tag.onclick = () => {
-        if ($("card").open) $("card").close();
         addTag(name);
         setView(false);
       };
@@ -232,48 +231,118 @@ for (const [control,panel] of [["expand","advanced"],["hint","help"]]) {
   };
 }
 
-function mapCard(row) {
-  const card = el("article",null,"map-row");
-  card.dataset.id = row.analysis_id;
-  card.setAttribute("aria-current",String(selected?.analysis.id === row.analysis_id));
-  const open = el("button",null,"map-open");
-  const banner = el("span",null,"banner");
-  banner.style.setProperty("--hue",String((row.analysis_id * 137 + 172) % 360));
-  banner.style.setProperty("--shift",(row.analysis_id % 4 * 19 + 10) + "%");
-  if (row.beatmap_set_id) {
+const fmt = value => value.toLocaleString("ru");
+const percent = value => value>0 && value<0.00005 ? "<0,01%" : (value*100).toLocaleString("ru",{maximumFractionDigits:2})+"%";
+const scopeNames = {primary:"Ведущий", secondary:"Дополнительный", present:"Встречается"};
+const list = $("map-list");
+let activeId = null, activePreview = null, previewTimer, retryTimer, manualSelection = false;
+// A bounded, tab-local cache only for verified preview bytes. No persistent browser storage.
+const previewCache = new Map();
+let grouped = true, loadedExtra = false;
+
+function cover(id, large = false) {
+  const box = el("span", null, "artwork");
+  if (id) {
     const image = el("img");
     image.alt = "";
-    image.loading = "lazy";
+    image.loading = large ? "eager" : "lazy";
     image.referrerPolicy = "no-referrer";
-    image.onerror = () => image.remove();
-    image.src = "https://assets.ppy.sh/beatmaps/" + row.beatmap_set_id + "/covers/cover.jpg";
-    banner.append(image);
+    const url = "https://assets.ppy.sh/beatmaps/"+id+"/covers/cover";
+    image.onerror = () => {
+      if (large && image.src.endsWith("@2x.jpg")) image.src=url+".jpg";
+      else image.remove();
+    };
+    image.src = url+(large?"@2x":"")+".jpg";
+    box.append(image);
   }
-  const badge = starBadge(row.sr, "★ " + (row.sr == null ? "—" : row.sr.toFixed(2)));
-  banner.append(badge, el("span", "AR " + number(row.ar) + "   OD " + number(row.od), "stats-badge"));
+  return box;
+}
+
+function primary(name) {
+  const tag=el("span",titleCase(name),"tag primary");
+  tag.dataset.family=name;
+  return tag;
+}
+function inlineTags(row) {
+  const box=el("span",null,"tag-list");
+  const measured=row.weighted_tags || [];
+  const visible=new Set();
+  for (const t of measured) {
+    if (t.role==="present" && scope!=="any") continue;
+    const label=t.role==="primary" ? primary(t.tag) : el("span",titleCase(t.tag),"tag "+t.role);
+    label.title=scopeNames[t.role]+" · "+percent(t.difficulty_share);
+    visible.add(t.tag);
+    box.append(label);
+  }
+  if (scope==="model") {
+    for (const name of row.predictions || []) {
+      if (!visible.has(name)) box.append(el("span",titleCase(name),"tag forecast"));
+    }
+  }
+  return box;
+}
+function mapCard(row) {
+  const card = el("button",null,"map-row map-open");
+  card.dataset.id = row.analysis_id;
+  card.setAttribute("aria-current",String(activeId===row.analysis_id));
+  if (!grouped) card.append(cover(row.beatmap_set_id));
   const text = el("span",null,"song");
-  text.append(el("strong",row.title),el("span",row.artist),
-    el("span",row.difficulty_name + "  ·  " + row.creator,"mapper"));
-  open.append(banner,text);
-  open.onclick = () => selectMap(row.analysis_id);
-  const actions = el("div",null,"actions");
-  const preview = el("button","▶   Предпросмотр");
-  preview.onclick = async () => {
-    await selectMap(row.analysis_id);
-    if (selected?.analysis.id === row.analysis_id) openPreview();
-  };
-  actions.append(preview);
-  if (row.beatmap_id) {
-    const link = el("a","osu! ↗","button");
-    link.href = "https://osu.ppy.sh/beatmaps/" + row.beatmap_id;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    actions.append(link);
-  }
-  card.append(open,scope==="model" ? tags(row.predictions,true) : weightedTags(row.weighted_tags),actions);
+  if (!grouped) text.append(el("strong",row.title),el("small",row.artist));
+  const heading=el("span",null,"diff-name");
+  heading.append(el("strong",row.difficulty_name),el("small"," — "+row.creator));
+  text.append(heading,inlineTags(row));
+  card.append(text,starBadge(row.sr, "★ "+(row.sr==null?"—":row.sr.toFixed(2))));
+  card.onclick=()=>selectMap(row.analysis_id,null,true);
   return card;
 }
+function renderRows(page) {
+  if (!grouped) {
+    for (const row of page.rows) list.append(mapCard(row));
+    return;
+  }
+  const sets=new Map();
+  for (const row of page.rows) {
+    const id=row.beatmap_set_id ?? "map-"+row.analysis_id;
+    if (!sets.has(id)) sets.set(id,[]);
+    sets.get(id).push(row);
+  }
+  for (const [id,rows] of sets) {
+    const first=rows[0];
+    const group=el("details",null,"mapset");
+    group.name="selection";
+    const title=el("summary");
+    const text=el("span",null,"song");
+    const line=el("span");
+    line.append(el("strong",first.title),el("small"," — "+first.artist));
+    const leaders=el("span",null,"tag-list");
+    for (const name of page.set_leaders?.[id] || []) leaders.append(primary(name));
+    text.append(line,leaders);
+    title.append(cover(first.beatmap_set_id),text,el("span",rows.length,"count"));
+    group.append(title);
+    for(const row of rows) group.append(mapCard(row));
+    title.onclick=e=>{
+      e.preventDefault();
+      group.open=!group.open;
+      if (group.open) {
+        selectMap(first.analysis_id,null,true);
+        const area=$("list-scroll");
+        const top=title.getBoundingClientRect().top-area.getBoundingClientRect().top;
+        if(top<0 || top>area.clientHeight/2) area.scrollTop+=top;
+      }
+    };
+    list.append(group);
+  }
+}
+function markSelected() {
+  for (const card of list.querySelectorAll(".map-row")) {
+    const active=Number(card.dataset.id)===activeId;
+    card.setAttribute("aria-current",String(active));
+    const set=card.closest("details");
+    if (active && set) set.open=true;
+  }
+}
 function setView(browse) {
+  if (browse) player.pause();
   $("maps").hidden = browse;
   $("import").open = false;
   $("browse").hidden = !browse;
@@ -345,116 +414,215 @@ async function showBrowse() {
 }
 $("browse-tab").onclick = $("browse-link").onclick = showBrowse;
 $("maps-tab").onclick = () => setView(false);
-$("close").onclick = () => $("card").close();
-$("card").onclose = () => { ++selectionToken; player.clear(); attached = false; };
-$("card").onclick = event => {
-  if (event.target !== $("card")) return;
-  const box = $("card").getBoundingClientRect();
-  if (event.clientX < box.left || event.clientX > box.right ||
-      event.clientY < box.top || event.clientY > box.bottom) $("card").close();
-};
-
-async function loadCatalogue(append = false, silent = false) {
+$("group").onchange=$("sort").onchange=refresh;
+let catalogueRequest;
+async function loadCatalogue(append = false, silent = false, preserve = false) {
   const token = ++catalogueToken;
-  const query = new URLSearchParams({newest:"true"});
+  catalogueRequest?.abort();
+  catalogueRequest=new AbortController();
+  const query = new URLSearchParams({newest:"true",sort:$("sort").value,group:$("group").value,limit:"20"});
   if (scope!=="model") query.set("scope",scope);
-  for (const [k,v] of new FormData($("filters"))) if (v.trim()) query.set(k,v);
+  for (const [k,v] of new FormData(form)) if (v.trim()) query.set(k,v);
   for (const [name, exclude] of picked) query.append("tag", (exclude ? "-" : "") + name);
   if (append && cursor) query.set("cursor",cursor);
   if (!silent) $("catalogue-status").textContent = "Загружаем каталог…";
   $("more").disabled = true;
   try {
-    const page = await api("/catalogue?" + query);
+    const page = await request("/lab/api/catalogue?"+query,{signal:catalogueRequest.signal});
     if (token !== catalogueToken) return;
     if (picker.options.length === 1) populate(page.available_tags);
     if (silent && !canRefresh()) return;
     if (!append) {
-      $("map-list").replaceChildren();
+      grouped=query.get("group")==="set";
+      list.replaceChildren();
+      $("list-scroll").scrollTop=0;
       $("sync-refresh").hidden = true;
     }
-    for (const row of page.rows) $("map-list").append(mapCard(row));
+    loadedExtra=append;
+    renderRows(page);
     cursor = page.next_cursor;
     $("more").hidden = !cursor;
     $("catalogue-status").textContent = page.catalogue_maps
-      ? "Карт · " + page.catalogue_maps.toLocaleString("ru") + (scope==="model" ? "   /   С прогнозом · " + page.classified_maps.toLocaleString("ru") : " · v3")
+      ? "Карт · "+fmt(page.catalogue_maps)+(scope==="model"?"   /   С прогнозом · "+fmt(page.classified_maps):" · v3")
       : "По выбранным параметрам карт нет";
+    $("list-summary").textContent = (grouped && page.catalogue_sets!=null?"Мапсетов · "+fmt(page.catalogue_sets)+"   /   ":"")+"Карт · "+fmt(page.catalogue_maps);
+    if (!append && !preserve) {
+      if (page.rows.length) {
+        const keep = manualSelection
+          ? page.rows.some(row => row.analysis_id === activeId)
+          : page.rows[0].analysis_id === activeId;
+        if (!keep || !selected) selectMap(page.rows[0].analysis_id);
+        else {markSelected(); renderDetail(selected); if (!attached && !activePreview) openPreview();}
+      } else {
+        clearSelection();
+        $("card-status").textContent="Попробуй изменить фильтры";
+        $("preview-status").textContent="Нет выбранной карты";
+      }
+    }
   } catch (error) {
-    if (token !== catalogueToken || silent) return;
+    if (token !== catalogueToken || silent || error.name==="AbortError") return;
     if (!append) {
-      $("map-list").replaceChildren();
+      list.replaceChildren();
+      $("list-summary").textContent="Нет результатов";
       $("more").hidden = true;
+      if (!preserve) clearSelection();
     }
     $("catalogue-status").textContent = error.message;
   } finally {
     if (token === catalogueToken) $("more").disabled = false;
   }
 }
-async function selectMap(id, file = null) {
-  $("import").open = false;
-  if (!$("card").open) $("card").showModal();
-  $("card").scrollTop = 0;
-  const token = ++selectionToken;
-  selected = null; attached = false; previewFile = file; player.clear();
-  $("preview").open = false;
-  $("map-detail").hidden = true; $("card-status").textContent = "Загружаем карту…";
-  try {
-    const detail = await api("/analyses/" + id);
-    if (token !== selectionToken) return;
-    selected = detail;
-    const map = detail.analysis, b = map.beatmap, metadata = b.osu || b;
-    const sr = map.difficulty_snapshots.find(s=>s.status==="complete" && s.configuration.provider==="rosu-pp-py")?.values?.star_rating;
-    $("map-title").textContent = metadata.artist + " — " + metadata.title;
-    $("map-meta").textContent = metadata.difficulty_name + " · " + (metadata.set_creator || b.creator);
-    $("map-stats").textContent = number(sr) + " ★ · AR " + number(map.difficulty.approach_rate) + " · OD " + number(map.difficulty.overall_difficulty) +
-      " · CS " + number(map.difficulty.circle_size) + " · BPM " + number(map.features.red_bpm_min) +
-      (map.features.red_bpm_max !== map.features.red_bpm_min ? "–"+number(map.features.red_bpm_max) : "") +
-      " · " + number((map.features.object_start_span_ms||0)/1000) + " с";
-    $("analysis-status").textContent = b.osu || b.sources.length ? "" : "Карта вне общего каталога";
-    $("skills").replaceChildren(scope==="model" ? tags(detail.predictions, true) : weightedTags(detail.weighted_tags,true));
-    $("map-detail").hidden = false; $("card-status").textContent = "";
-    for (const button of $("map-list").children) button.setAttribute("aria-current",String(Number(button.dataset.id)===id));
 
-  } catch (error) {
-    if (token === selectionToken) $("card-status").textContent = error.message;
-  }
+function clearSelection() {
+  ++selectionToken;
+  clearTimeout(previewTimer);
+  clearTimeout(retryTimer);
+  activePreview?.abort();
+  activePreview=null;
+  activeId=null;
+  manualSelection=false;
+  selected=null;
+  attached=false;
+  previewFile=null;
+  player.clear();
+  $("preview-status").textContent="Выбери сложность";
+  $("backdrop").replaceChildren();
+  $("sources").hidden=true;
+  $("map-detail").hidden=true;
+  $("card-status").textContent="";
 }
-
-async function openPreview(ms = null) {
-  if (!selected) return;
-  $("preview").open = true;
+function renderDetail(detail) {
+  const map=detail.analysis, b=map.beatmap, metadata=b.osu || b;
+  const setId=b.osu?.beatmap_set_id ?? b.sources[0]?.metadata_beatmap_set_id;
+  const id=b.osu?.beatmap_id ?? b.sources[0]?.requested_beatmap_id;
+  const sr=detail.sr;
+  $("cover").replaceChildren(cover(setId,true));
+  $("backdrop").replaceChildren(cover(setId,true));
+  $("map-title").textContent=metadata.title;
+  $("artist").textContent=metadata.artist;
+  $("map-meta").textContent=metadata.difficulty_name+" · "+(metadata.set_creator || b.creator);
+  const d=map.difficulty, f=map.features;
+  const seconds=Math.round(f.object_start_span_ms/1000);
+  const duration=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+  const bpm=number(f.red_bpm_min)+(f.red_bpm_max!==f.red_bpm_min?"–"+number(f.red_bpm_max):"");
+  $("song-info").replaceChildren(starBadge(sr,"★ "+(sr==null?"—":sr.toFixed(2))),el("span","BPM "+bpm),el("span",duration));
+  $("map-stats").replaceChildren(...[["AR",d.approach_rate],["OD",d.overall_difficulty],["CS",d.circle_size],["HP",d.hp_drain_rate]].map(([k,v])=>el("span",k+" "+number(v))));
+  $("analysis-status").textContent=!id?"Карта вне общего каталога":sr!=null && sr<4?"Ниже 4★ · только Slider Tech и Reading":"";
+  const skills=$("skills");
+  skills.replaceChildren();
+  if (detail.weighted_tags?.length) skills.append(weightedTags(detail.weighted_tags));
+  if (scope==="model") {
+    const measured=new Set(detail.weighted_tags?.map(t=>t.tag));
+    const remaining=detail.predictions?.filter(name=>!measured.has(name));
+    if (remaining?.length) {
+      skills.append(el("div","Прогноз Scoutsu","sub-label"),tags(remaining,true));
+    }
+  }
+  if (!skills.childElementCount && !(sr!=null && sr<4)) skills.append(el("span","Теги не определены","muted"));
+  $("open-osu").hidden=!id;
+  if (id) $("open-osu").href="https://osu.ppy.sh/beatmaps/"+id;
+  $("map-detail").hidden=false;
+  $("card").querySelector(".info").scrollTop=0;
+  $("card-status").textContent="";
+}
+async function selectMap(id, file = null, manual=false) {
+  $("import").open=false;
+  if (activeId===id && selected && !file) {
+    manualSelection ||= manual;
+    markSelected();
+    return;
+  }
+  clearSelection();
   const token=selectionToken;
+  activeId=id;
+  manualSelection=manual;
+  previewFile=file;
+  markSelected();
+  $("card").scrollTop=0;
+
+  $("card-status").textContent="Загружаем карту…";
+  $("preview-status").textContent="Готовим просмотр…";
   try {
-    if (!attached) {
-      $("preview-status").textContent="Получаем исходник…";
-      let file=previewFile;
-      if (!file) {
-        const response=await fetch("/lab/api/analyses/"+selected.analysis.id+"/preview");
-        if (!response.ok) {
-          const error=await response.json();
-          const retry = response.headers.get("Retry-After");
-          throw Error((error.detail || "Источник недоступен") + (retry ? " · повтор через " + retry + " с" : ""));
-        }
-        file=await response.blob();
-      }
-      if (token!==selectionToken) return;
-      const loaded=await player.attach(file,selected.analysis.beatmap.sha256);
-      if (token!==selectionToken) return;
-      attached=loaded;
-    }
-    if (token===selectionToken && attached && ms!=null) {
-      player.seek(ms);
-      $("preview").scrollIntoView({block:"nearest"});
-    }
-  } catch (error) {
-    if (token===selectionToken) $("preview-status").textContent=error.message;
+    const detail=await api("/analyses/"+id);
+    if (token!==selectionToken) return;
+    selected=detail;
+    renderDetail(detail);
+    previewTimer=setTimeout(()=>openPreview(),file?0:450);
+  } catch(error) {
+    if (token!==selectionToken) return;
+    $("card-status").textContent=error.message;
+    $("preview-status").textContent="Выбери другую карту";
   }
 }
-$("attach-map").onclick=()=>openPreview();
+async function openPreview() {
+  if (!selected) return;
+  clearTimeout(previewTimer);
+  clearTimeout(retryTimer);
+  activePreview?.abort();
+  activePreview=new AbortController();
+  const requestId=activePreview;
+  const detail=selected;
+  $("sources").hidden=true;
+  $("attach-map").hidden=false;
+  $("preview-status").textContent="Загружаем объекты карты…";
+  try {
+    const digest=detail.analysis.beatmap.sha256;
+    let file=previewFile || previewCache.get(digest);
+    if (!file) {
+      const response=await fetch("/lab/api/analyses/"+detail.analysis.id+"/preview",{signal:requestId.signal});
+      if (!response.ok) {
+        const error=await response.json();
+        if (requestId.signal.aborted) return;
+        const retry=Number(response.headers.get("Retry-After"));
+        if (response.status===429 && retry>0 && retry<=604800) {
+          const until=Date.now()+1000*retry;
+          $("sources").hidden=false;
+          $("attach-map").hidden=true;
+          const wait=()=>{
+            if (requestId.signal.aborted) return;
+            const left=Math.ceil((until-Date.now())/1000);
+            if (left<=0 && !document.hidden && !$("maps").hidden) { openPreview(); return; }
+            $("preview-status").textContent="Ждём ответа зеркала · повтор через "+Math.max(left,0)+" с";
+            retryTimer=setTimeout(wait,1000);
+          };
+          wait();
+          return;
+        }
+        throw Error(error.detail || "Источник недоступен");
+      }
+      file=await response.arrayBuffer();
+    }
+    if (requestId.signal.aborted) return;
+    const loaded=await player.attach(file,digest);
+    if (requestId.signal.aborted) return;
+    if (loaded && file instanceof ArrayBuffer) {
+      previewCache.delete(digest);
+      previewCache.set(digest,file);
+      if (previewCache.size>6) previewCache.delete(previewCache.keys().next().value);
+    }
+    attached=loaded;
+    $("sources").hidden=loaded;
+  } catch (error) {
+    if (requestId.signal.aborted) return;
+    $("sources").hidden=false;
+    $("preview-status").textContent=error.message;
+  }
+}
+$("attach-map").onclick=()=>{previewFile=null;openPreview();};
 $("replace-source").onclick=$("local-preview").onclick=()=>$("preview-file").click();
 $("preview-file").onchange=e=>{
-  previewFile=e.target.files[0]; attached=false; if (previewFile) openPreview();
+  previewFile=e.target.files[0]; e.target.value="";
+  if (previewFile) openPreview();
 };
-
+$("preferences").onclick=()=>{
+  $("extras").hidden=!$("extras").hidden;
+  $("preferences").setAttribute("aria-expanded",String(!$("extras").hidden));
+};
+$("fullscreen").onclick=async()=>{
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await $("player").requestFullscreen();
+};
+$("fullscreen").hidden=!document.fullscreenEnabled;
 async function importMap(url, file=null) {
   if (importBusy) return;
   importBusy=true;
@@ -467,8 +635,9 @@ async function importMap(url, file=null) {
       catch (error) { note="Анализ готов. Сверка: "+error.message; }
     }
     $("import-status").textContent=note;
-    await selectMap(result.id,file);
-    await loadCatalogue();
+    setView(false);
+    await selectMap(result.id,file,true);
+    await loadCatalogue(false,false,true);
   } catch (error) { $("import-status").textContent=error.message; }
   finally { importBusy=false; $("upload-files").value=""; }
 }
@@ -478,9 +647,9 @@ $("upload-files").onchange=e=>{if(e.target.files[0]) importMap("/analyses",e.tar
 let revision = null;
 let pending = false;
 function canRefresh() {
-  return !document.hidden && !$("card").open && !$("import").open &&
+  return !document.hidden && !manualSelection && !player.isPlaying() && !$("import").open &&
     window.scrollY < 60 && !$("map-list").contains(document.activeElement) &&
-    $("map-list").childElementCount <= 30 && document.activeElement !== input;
+    !loadedExtra && $("list-scroll").scrollTop < 50 && document.activeElement !== input;
 }
 async function checkSync() {
   if (pending || document.hidden) return;

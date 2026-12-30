@@ -41,8 +41,8 @@
     <div class="intro"><h1>Каталог карт</h1><span>osu!standard · NoMod</span>
       <select id="tag-scope" aria-label="Поиск по тегам">
         <option value="model">Все карты · Scoutsu</option>
-        <option value="primary">Проба · Ведущие паттерны</option>
-        <option value="any">Проба · Все вхождения</option>
+        <option value="primary">v3 · Ведущие паттерны</option>
+        <option value="any">v3 · Все вхождения</option>
       </select>
     </div>
     <p id="weighted-help" class="muted" hidden>Только карты с расчётом v3. Яркие теги — ведущие, приглушённые — дополнительные. Проценты показывают долю нагрузки Aim и Speed.</p>
@@ -62,8 +62,27 @@
     <div id="help" hidden>
       <p>Пример <code>stars&gt;=7 ar&lt;10 tag="spaced streams" -tag=tech</code>. Доступны stars, sr, ar, od, cs, hp, bpm (максимум) и length (секунды между первой и последней нотой).</p>
       <p>Все условия действуют вместе. Jumps, Streams и Bursts включают подтипы. Для исключения тега нажми на его название в фильтре.</p>
+      <p>Под названием мапсета — ведущие теги всех его сложностей, включая скрытые фильтром. Цветом отмечены лидеры v3. Прогнозы Scoutsu показаны без цвета. Ниже 4★ видны только Slider Tech и Reading при наличии оценки.</p>
     </div>
-    <div class="style-row"><strong>Стиль</strong><div id="quick"></div></div>
+    <div class="style-row">
+      <strong>Стиль</strong><div id="quick"></div>
+      <div class="ordering">
+        <label><span>Сортировка</span>
+          <select id="sort" aria-label="Сортировка">
+            <option value="match">По совпадению</option>
+            <option value="stars_desc" selected>По звёздам ↓</option>
+            <option value="stars_asc">По звёздам ↑</option>
+            <option value="recent">Сначала новые</option>
+          </select>
+        </label>
+        <label><span>Группировка</span>
+          <select id="group" aria-label="Группировка">
+            <option value="set">По мапсету</option>
+            <option value="map">Без группировки</option>
+          </select>
+        </label>
+      </div>
+    </div>
     <div id="picked"></div>
     <section id="advanced" hidden>
       <h2>Параметры сложности</h2>
@@ -76,41 +95,64 @@
     <p id="catalogue-status" role="status"></p>
     <button id="browse-link">По стилю и звёздам ↗</button>
   </div>
-  <section aria-label="Каталог">
-    <div id="map-list"></div>
-    <button id="more" hidden>Показать ещё</button>
+  <section id="workspace" aria-label="Каталог">
+    <article class="panel" id="card" aria-label="Выбранная сложность">
+      <p id="card-status" role="status">Загружаем карты…</p>
+      <div id="map-detail" hidden>
+        <div id="cover"></div>
+        <div class="info">
+          <h2 id="map-title"></h2>
+          <div id="artist"></div>
+          <p id="map-meta"></p>
+          <div id="song-info"></div>
+          <div id="map-stats"></div>
+          <p id="analysis-status" class="muted"></p>
+          <div id="skills" aria-label="Теги карты"></div>
+        </div>
+        <a id="open-osu" class="button" rel="noopener noreferrer" target="_blank">Открыть в osu! <span>↗</span></a>
+      </div>
+    </article>
+    <section class="panel" id="player" aria-label="Предпросмотр карты">
+      <div id="backdrop"></div>
+      <div class="playfield">
+        <canvas id="map-canvas" aria-label="Объекты карты"></canvas>
+        <div id="preview-empty">
+          <div class="waiting-icon" aria-hidden="true">★</div>
+          <p id="preview-status" role="status">Выбери сложность</p>
+          <div id="sources" hidden><button id="attach-map">Повторить</button><button id="local-preview">Выбрать .osu</button></div>
+        </div>
+        <span id="preview-mode" hidden>NoMod · Предпросмотр</span>
+      </div>
+      <div class="controls">
+        <div class="play-controls">
+          <button id="play" disabled aria-label="Воспроизвести">▶</button>
+          <div class="timeline"><canvas id="density"></canvas><input id="seek" type="range" min="0" max="1" step="1" value="0" disabled aria-label="Позиция"></div>
+          <span id="time">— / —</span>
+          <button id="attach-audio" disabled aria-label="Выбрать аудиофайл" title="Добавить локальное аудио">
+            <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
+          </button>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.6" aria-label="Громкость аудио" disabled>
+          <button id="preferences" aria-label="Настройки просмотра" aria-expanded="false" aria-controls="extras" title="Настройки просмотра">•••</button>
+          <button id="fullscreen" aria-label="На весь экран" title="На весь экран"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+        </div>
+        <div id="extras" hidden>
+          <button id="back" disabled>−5 с</button><button id="forward" disabled>+5 с</button>
+          <label>Скорость <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select></label>
+          <button id="replace-source" disabled>Другой .osu</button>
+          <span id="audio-status"></span>
+        </div>
+      </div>
+      <input id="preview-file" type="file" accept=".osu" hidden><input id="audio-file" type="file" accept="audio/*" hidden>
+    </section>
+    <aside class="panel" id="library" aria-label="Список карт">
+      <div id="list-summary"></div>
+      <div id="list-scroll">
+        <div id="map-list"></div>
+        <button id="more" hidden>Показать ещё</button>
+      </div>
+    </aside>
   </section>
   </div>
-  <dialog class="card" id="card" aria-labelledby="map-title">
-    <button id="close" aria-label="Закрыть">×</button>
-      <p id="card-status" role="status">Выбери сложность в каталоге.</p>
-      <div id="map-detail" hidden>
-        <h1 id="map-title"></h1>
-        <p id="map-meta" class="muted"></p>
-        <p id="map-stats" class="stats"></p>
-        <p id="analysis-status" class="muted"></p>
-        <h2>Теги карты</h2>
-        <div id="skills"></div>
-        <details id="preview">
-          <summary>Предпросмотр карты</summary>
-          <section id="player" aria-label="Предпросмотр">
-            <div class="playfield">
-              <canvas id="map-canvas" aria-label="Объекты карты"></canvas>
-              <div id="preview-empty"><button id="attach-map">Загрузить исходник</button><button id="local-preview">Выбрать .osu</button></div>
-              <span id="preview-mode" hidden>NM · приближённый просмотр</span>
-            </div>
-            <div class="timeline"><canvas id="density"></canvas><input id="seek" type="range" min="0" max="1" step="1" value="0" disabled aria-label="Позиция"></div>
-            <div class="play-controls">
-              <button id="play" disabled>▶ Смотреть</button><button id="back" disabled>−5 с</button><button id="forward" disabled>+5 с</button><span id="time">— / —</span>
-              <label>Скорость<select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select></label>
-            </div>
-            <div class="source-controls"><button id="attach-audio" disabled>Аудио</button><span id="audio-status"></span><button id="replace-source" disabled>Другой файл</button></div>
-            <p id="preview-status" role="status"></p>
-            <input id="preview-file" type="file" accept=".osu" hidden><input id="audio-file" type="file" accept="audio/*" hidden>
-          </section>
-        </details>
-      </div>
-  </dialog>
 </main>
 <script type="module" src="/lab/assets/lab.js"></script>
 </body>

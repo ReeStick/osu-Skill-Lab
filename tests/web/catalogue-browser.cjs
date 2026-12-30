@@ -15,17 +15,18 @@ const raw = Buffer.from([
 ].join("\n"));
 const sha = createHash("sha256").update(raw).digest("hex");
 const row = {analysis_id:1,title:"Axis",artist:"QA",creator:"QA",difficulty_name:"Test",
-  beatmap_id:123,sr:5.2,ar:9,od:8,predictions:["large jumps","aim","cross screen jumps","aim consistency","triples","finger control","complex patterns","slider jumps","1-2","doubles","awkward aim","high spacing"]};
+  beatmap_id:123,beatmap_set_id:456,sr:5.2,ar:9,od:8,predictions:["large jumps","aim","cross screen jumps","aim consistency","triples","finger control","complex patterns","slider jumps","1-2","doubles","awkward aim","high spacing"]};
 row.weighted_tags=[
   {tag:"jumps",role:"primary",difficulty_share:.61,episodes:9,note_coverage:.52},
+  {tag:"streams",role:"secondary",difficulty_share:.15,episodes:3,note_coverage:.23},
   {tag:"bursts",role:"present",difficulty_share:.003,episodes:1,note_coverage:.01}
 ];
-const card = {weighted_tags:row.weighted_tags,predictions:row.predictions,analysis:{id:1,beatmap:{...row,sha256:sha,sources:[{requested_beatmap_id:123}]},
+const card = {sr:5.2,weighted_tags:row.weighted_tags,predictions:row.predictions,analysis:{id:1,beatmap:{...row,sha256:sha,sources:[{requested_beatmap_id:123}]},
   difficulty:{approach_rate:9,overall_difficulty:8,circle_size:4},features:{head_object_count:10,red_bpm_min:120,red_bpm_max:120,object_start_span_ms:2043},
   difficulty_snapshots:[{status:"complete",configuration:{provider:"rosu-pp-py"},values:{star_rating:5.2}}]},
   current_identity:null,versions:[]};
 function json(res,value){res.setHeader("Content-Type","application/json");res.end(JSON.stringify(value));}
-let revision = 1;
+let revision = 1, previews=0;
 function handler(req,res) {
   const url = new URL(req.url,"http://localhost");
   if (url.pathname==="/lab/api/sync") {
@@ -37,11 +38,18 @@ function handler(req,res) {
     return json(res,{rated_maps:1,counts:{jumps}});
   }
   if (url.pathname==="/lab/api/catalogue") {
-    const rows = url.searchParams.getAll("tag").includes("-jumps") ? [] : [row];
-    return json(res,{rows,catalogue_maps:rows.length,classified_maps:rows.length,available_tags:["aim","jumps","streams"],next_cursor:null});
+    const rows = url.searchParams.getAll("tag").some(tag=>tag.startsWith("-")) ? [] : [row];
+    return json(res,{rows,catalogue_sets:rows.length,set_leaders:{456:["jumps"]},catalogue_maps:rows.length,classified_maps:rows.length,available_tags:["aim","jumps","streams"],next_cursor:null});
   }
   if (url.pathname==="/lab/api/analyses/1") return json(res,card);
-  if (url.pathname==="/lab/api/analyses/1/preview") {res.end(raw);return;}
+  if (url.pathname==="/lab/api/analyses/1/preview") {
+    if (++previews===1) {
+      res.statusCode=429;
+      res.setHeader("Retry-After","1");
+      return json(res,{detail:"Wait"});
+    }
+    res.end(raw);return;
+  }
   if (url.pathname.startsWith("/lab/assets/") || url.pathname==="/lab") {
     const file=path.join(web,url.pathname==="/lab"?"index.html":path.basename(url.pathname));
     if(fs.existsSync(file)){
@@ -59,6 +67,7 @@ async function main(){
   try{
     browser=await chromium.launch({executablePath:process.env.OSU_LAB_BROWSER_EXECUTABLE});
     const page=await browser.newPage({viewport:{width:1440,height:950}});
+    page.setDefaultTimeout(12000);
     const errors=[];
     page.on("pageerror",error=>errors.push(String(error)));
     await page.goto((live||"http://127.0.0.1:"+server.address().port)+"/lab");
@@ -87,8 +96,14 @@ async function main(){
       await page.getByRole("button",{name:"Jumps · 5★ · 1"}).click();
       assert.equal(await page.inputValue("#query"),"stars>=5 stars<6");
       assert.equal(await page.locator("#quick [data-tag=jumps]").getAttribute("aria-pressed"),"true");
-      assert.equal(await page.locator(".map-row .tag").count(),row.predictions.length);
-      await page.locator(".map-row .tag").first().click();
+      await page.locator(".mapset summary .primary").waitFor();
+      assert.equal(await page.locator(".mapset summary .tag").count(),1);
+      assert.equal(await page.locator(".map-row .forecast").count(),row.predictions.length);
+      assert.equal(await page.locator(".map-row .secondary").innerText(),"Streams");
+      assert.equal(await page.locator(".map-row .primary").innerText(),"Jumps");
+      assert.equal(await page.locator(".map-row .present").count(),0);
+      assert(await page.locator("#library").evaluate(e=>e.getBoundingClientRect().left>document.querySelector("#player").getBoundingClientRect().left));
+      await page.locator("#skills").getByRole("button",{name:"Large Jumps",exact:true}).click();
       assert.equal(await page.locator("#picked .chip").count(),2);
       await page.getByRole("button",{name:"Убрать large jumps"}).click();
     }
@@ -101,7 +116,6 @@ async function main(){
       await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
       await page.locator("#sync-refresh").waitFor();
       assert(await page.locator("#card").isVisible());
-      await page.keyboard.press("Escape");
       await page.click("#sync-refresh");
       await page.locator("#sync-refresh").waitFor({state:"hidden"});
       revision=3;
@@ -114,7 +128,13 @@ async function main(){
       await page.getByRole("button",{name:"Сбросить"}).click();
       await page.locator(".map-row").waitFor();
       assert.equal(await page.inputValue("#query"),"");
+      await page.selectOption("#group","map");
+      await page.locator("#map-list > .map-row").waitFor();
+      const sortRequest=page.waitForRequest(r=>r.url().includes("sort=stars_asc"));
+      await page.selectOption("#sort","stars_asc");
+      await sortRequest;
       await page.setViewportSize({width:390,height:844});
+      assert(await page.evaluate(()=>document.querySelector("#tag-picker").getBoundingClientRect().right<=document.querySelector("button[type=reset]").getBoundingClientRect().left));
       assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
       const tagList = page.locator(".map-row .tag-list");
       assert(await tagList.evaluate(el=>[...el.children].every(t=>t.scrollWidth<=t.clientWidth && t.offsetHeight>0)));
@@ -123,17 +143,26 @@ async function main(){
       assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
       await page.click("#maps-tab");
       await page.click(".map-open");
-      await page.locator("#preview summary").click();
-      await page.click("#attach-map");
+
       await page.locator("#preview-mode").waitFor();
-      await page.keyboard.press("Escape");
+      await page.click("#play");
+      await page.getByRole("button",{name:"Пауза"}).click();
+      assert.equal(await page.inputValue("#volume"),"0.6");
       await page.selectOption("#tag-scope","primary");
+      await page.locator("#weighted-help").waitFor();
       await page.locator(".map-row .tag.primary").waitFor();
       assert.equal(await page.locator(".map-row .tag.present").count(),0);
       await page.click(".map-open");
       await page.locator("#skills .tag.present").click();
       assert.equal(await page.inputValue("#tag-scope"),"any");
       await page.locator(".map-row .tag.present").waitFor();
+      assert(previews>=2);
+      const downloaded=previews;
+      await page.locator("#picked button").first().click();
+      await page.getByText("По выбранным параметрам карт нет").waitFor();
+      await page.getByRole("button",{name:"Сбросить"}).click();
+      await page.locator("#preview-mode").waitFor();
+      assert.equal(previews,downloaded,"the verified preview survives switching away and back");
       assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
     }
     assert.deepEqual(errors,[]);

@@ -54,7 +54,8 @@ export function createMapPlayer() {
     playing = false;
     if (audio) audio.pause();
     cancelAnimationFrame(frame);
-    $("play").textContent = "▶ Смотреть";
+    $("play").textContent = "▶";
+    $("play").setAttribute("aria-label","Воспроизвести");
   }
   function detachAudio() {
     if (audio) {
@@ -67,6 +68,7 @@ export function createMapPlayer() {
     audio = null;
     if (audioURL) URL.revokeObjectURL(audioURL);
     audioURL = null;
+    $("volume").disabled = true;
     $("audio-file").value = "";
     $("audio-status").textContent = "Музыка — отдельным файлом";
   }
@@ -98,8 +100,8 @@ export function createMapPlayer() {
     const token = generation;
     $("preview-status").textContent = "Проверяем файл и готовим просмотр…";
     try {
-      if (file.size > 4 * 1024 * 1024) throw Error("Файл больше 4 MiB");
-      const bytes = await file.arrayBuffer();
+      if ((file.byteLength ?? file.size) > 4 * 1024 * 1024) throw Error("Файл больше 4 MiB");
+      const bytes = file instanceof ArrayBuffer ? file.slice(0) : await file.arrayBuffer();
       if (token !== generation) return false;
       const result = await new Promise((resolve, reject) => {
         rejectPending = reject;
@@ -117,7 +119,15 @@ export function createMapPlayer() {
       });
       if (token !== generation) return false;
       map = result;
-      time = Math.max(0, map.objects[0].t - 600);
+      // Start on a playable frame even for high AR or a quiet lead-in.
+      const first = map.objects.slice(0,50).find((o,i) => o.kind !== "spinner"
+        && map.objects[i+2]?.t-o.t < map.pre*.85) || map.objects[0];
+      time = Math.max(0, first.t - map.pre*.14);
+      let comboIndex=-1;
+      for (const o of map.objects) {
+        if (o.n===1) comboIndex++;
+        o.colour = ["#fc579d","#b583ff","#53cbef","#ffac55"][comboIndex%4];
+      }
       $("seek").max = map.end;
       controls(true);
       $("preview-empty").hidden = true;
@@ -191,6 +201,18 @@ export function createMapPlayer() {
       visible = map.objects.filter(
         (o) => o.t - map.pre <= time && o.end + 170 >= time,
       );
+    for (let i=1;i<visible.length;i++) {
+      const o=visible[i], prev=visible[i-1];
+      if(o.n===1 || prev.kind==="spinner" || o.kind==="spinner" || o.t < time) continue;
+      const [x,y]=prev.kind==="slider" ? pointAt(prev.path,prev.spans%2) : [prev.x,prev.y];
+      const length=Math.hypot(o.x-x,o.y-y);
+      const dots=Math.min(24,Math.floor((length-2*r)/17));
+      ctx.globalAlpha=.75*clamp((time+map.pre-o.t)/180,0,1);
+      for(let j=1;j<=dots;j++){
+        const d=(r+(length-2*r)*j/(dots+1))/length;
+        circle(x+(o.x-x)*d,y+(o.y-y)*d,2.1,"white");
+      }
+    }
     for (let i = visible.length - 1; i >= 0; i--) {
       const o = visible[i],
         delta = o.t - time,
@@ -225,10 +247,11 @@ export function createMapPlayer() {
         continue;
       }
       if (o.kind === "slider") {
-        pathLine(o.path, r * 2, palette.accent);
-        pathLine(o.path, r * 2 - 5, palette.body);
+        pathLine(o.path, r * 2, palette.ink);
+        pathLine(o.path, r * 2 - 5, "#25182e");
+        pathLine(o.path, r * 2 - 5, o.colour+"66");
         const tail = pointAt(o.path, 1);
-        circle(...tail, r - 4, null, palette.accent, 1);
+        circle(...tail, r - 4, null, palette.ink, 1);
         if (o.spans > 1 && time < o.end - o.span) {
           const endpoint =
             Math.max(0, Math.floor((time - o.t) / o.span)) % 2 === 0
@@ -251,9 +274,13 @@ export function createMapPlayer() {
       }
       if (delta >= -120) {
         ctx.globalAlpha = fade * clamp((delta + 120) / 120, 0, 1);
-        circle(o.x, o.y, r, palette.body, palette.accent, 2.5);
+        const glow=ctx.createRadialGradient(o.x,o.y+r*.3,0,o.x,o.y,r);
+        glow.addColorStop(0,"#26192deb");
+        glow.addColorStop(.82,o.colour+"ac");
+        glow.addColorStop(1,o.colour);
+        circle(o.x, o.y, r, glow, "#fff", 2.6);
         ctx.fillStyle = palette.ink;
-        ctx.font = "500 19px sans-serif";
+        ctx.font = "900 "+Math.max(11,r*.86)+"px Nunito, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(o.n), o.x, o.y);
@@ -263,8 +290,8 @@ export function createMapPlayer() {
             o.y,
             r * (1 + (3 * delta) / map.pre),
             null,
-            palette.accent,
-            1.6,
+            o.colour,
+            2,
           );
       }
     }
@@ -340,7 +367,8 @@ export function createMapPlayer() {
       if (token !== playAttempt || !map) return;
       playing = true;
       last = performance.now();
-      $("play").textContent = "Ⅱ Пауза";
+      $("play").textContent = "Ⅱ";
+      $("play").setAttribute("aria-label","Пауза");
       frame = requestAnimationFrame(tick);
     } finally {
       if (map) $("play").disabled = false;
@@ -354,6 +382,7 @@ export function createMapPlayer() {
     speed = Number(e.target.value);
     if (audio) audio.playbackRate = speed;
   };
+  $("volume").oninput = () => { if (audio) audio.volume = +$("volume").value; };
   $("attach-audio").onclick = () => $("audio-file").click();
   $("audio-file").onchange = (e) => {
     const file = e.target.files[0];
@@ -366,6 +395,8 @@ export function createMapPlayer() {
     }
     const current = new Audio();
     audio = current;
+    audio.volume = +$("volume").value;
+    $("volume").disabled = false;
     audioURL = URL.createObjectURL(file);
     audio.src = audioURL;
     audio.preload = "auto";
@@ -403,5 +434,5 @@ export function createMapPlayer() {
   window.addEventListener("pagehide", clear);
   colours();
   controls(false);
-  return { attach, clear, pause: stop, toggle: play, seek };
+  return { attach, clear, pause: stop, toggle: play, seek, isPlaying: () => playing };
 }
