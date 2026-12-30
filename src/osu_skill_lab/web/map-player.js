@@ -1,3 +1,4 @@
+import { t } from "./api-client.js";
 import { pointAt } from "./map-parser.js";
 
 export function createMapPlayer() {
@@ -20,6 +21,27 @@ export function createMapPlayer() {
     playAttempt = 0,
     timer = null,
     rejectPending = null;
+  const mods=new Set();
+  function updateMods() {
+    for(const button of $("mods").querySelectorAll("button")) {
+      const key=button.textContent;
+      button.setAttribute("aria-pressed",String(key==="NM" ? !mods.size : mods.has(key)));
+    }
+    $("preview-mode").textContent=Array.from(mods).join(" + ") || "NoMod";
+    speed=Number($("speed").value)*(mods.has("DT")?1.5:mods.has("HT") ? 0.75 : 1);
+    if(audio) audio.playbackRate=speed;
+    draw();
+  }
+  $("mods").onclick=e=>{
+    if(e.target.tagName!=="BUTTON") return;
+    const key=e.target.textContent;
+    if(key==="NM") mods.clear();
+    else if(!mods.delete(key)){
+      mods.delete({EZ:"HR",HR:"EZ",HT:"DT",DT:"HT"}[key]);
+      mods.add(key);
+    }
+    updateMods();
+  };
   const probe = document.createElement("span");
   probe.hidden = true;
   document.body.append(probe);
@@ -55,7 +77,7 @@ export function createMapPlayer() {
     if (audio) audio.pause();
     cancelAnimationFrame(frame);
     $("play").textContent = "▶";
-    $("play").setAttribute("aria-label","Воспроизвести");
+    $("play").setAttribute("aria-label",t("Воспроизвести"));
   }
   function detachAudio() {
     if (audio) {
@@ -70,13 +92,13 @@ export function createMapPlayer() {
     audioURL = null;
     $("volume").disabled = true;
     $("audio-file").value = "";
-    $("audio-status").textContent = "Музыка — отдельным файлом";
+    $("audio-status").textContent = t("Музыка — отдельным файлом");
   }
   function clear() {
     generation++;
     stop();
     if (worker) worker.terminate();
-    if (rejectPending) rejectPending(Error("Просмотр отменён"));
+    if (rejectPending) rejectPending(Error(t("Просмотр отменён")));
     rejectPending = null;
     worker = null;
     clearTimeout(timer);
@@ -93,14 +115,14 @@ export function createMapPlayer() {
     $("seek").value = 0;
     $("time").textContent = "— / —";
     $("preview-status").textContent =
-      "Файл для просмотра сверяется с checksum выбранной карты.";
+      t("Файл для просмотра сверяется с checksum выбранной карты.");
   }
   async function attach(file, sha) {
     clear();
     const token = generation;
-    $("preview-status").textContent = "Проверяем файл и готовим просмотр…";
+    $("preview-status").textContent = t("Проверяем файл и готовим просмотр…");
     try {
-      if ((file.byteLength ?? file.size) > 4 * 1024 * 1024) throw Error("Файл больше 4 MiB");
+      if ((file.byteLength ?? file.size) > 4 * 1024 * 1024) throw Error(t("Файл больше 4 MiB"));
       const bytes = file instanceof ArrayBuffer ? file.slice(0) : await file.arrayBuffer();
       if (token !== generation) return false;
       const result = await new Promise((resolve, reject) => {
@@ -110,9 +132,9 @@ export function createMapPlayer() {
         });
         worker.onmessage = ({ data }) =>
           data.error ? reject(Error(data.error)) : resolve(data.map);
-        worker.onerror = () => reject(Error("Ошибка подготовки предпросмотра"));
+        worker.onerror = () => reject(Error(t("Ошибка подготовки предпросмотра")));
         timer = setTimeout(
-          () => reject(Error("Карта слишком сложная для предпросмотра")),
+          () => reject(Error(t("Карта слишком сложная для предпросмотра"))),
           15000,
         );
         worker.postMessage({ bytes, expectedSha: sha }, [bytes]);
@@ -133,13 +155,13 @@ export function createMapPlayer() {
       $("preview-empty").hidden = true;
       $("preview-mode").hidden = false;
       $("preview-status").textContent =
-        "Checksum совпадает · исходный .osu доступен до закрытия вкладки";
+        t("Checksum совпадает · исходный .osu доступен до закрытия вкладки");
       if (map.audioName)
-        $("audio-status").textContent = "Аудио: " + map.audioName;
+        $("audio-status").textContent = t("Аудио: ") + map.audioName;
       draw();
       return true;
     } catch (error) {
-      if (token === generation) $("preview-status").textContent = error.message;
+      if (token === generation) $("preview-status").textContent = t(error.message);
       return false;
     } finally {
       if (token === generation) {
@@ -197,9 +219,13 @@ export function createMapPlayer() {
       oy = (h - 384 * scale) / 2;
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
-    const r = 54.4 - 4.48 * map.cs,
+    const hr=mods.has("HR"), ez=mods.has("EZ"), hd=mods.has("HD");
+    const ar=Math.min(10,map.ar*(hr?1.4:ez ? 0.5 : 1));
+    const pre=ar<5 ? 1800-120*ar : 1200-150*(ar-5);
+    if(hr) {ctx.translate(0,384);ctx.scale(1,-1);}
+    const r = 54.4 - 4.48 * Math.min(10,map.cs*(hr?1.3:ez ? 0.5 : 1)),
       visible = map.objects.filter(
-        (o) => o.t - map.pre <= time && o.end + 170 >= time,
+        (o) => o.t - pre <= time && o.end + 170 >= time,
       );
     for (let i=1;i<visible.length;i++) {
       const o=visible[i], prev=visible[i-1];
@@ -207,7 +233,7 @@ export function createMapPlayer() {
       const [x,y]=prev.kind==="slider" ? pointAt(prev.path,prev.spans%2) : [prev.x,prev.y];
       const length=Math.hypot(o.x-x,o.y-y);
       const dots=Math.min(24,Math.floor((length-2*r)/17));
-      ctx.globalAlpha=.75*clamp((time+map.pre-o.t)/180,0,1);
+      ctx.globalAlpha=.75*clamp((time+pre-o.t)/180,0,1);
       for(let j=1;j<=dots;j++){
         const d=(r+(length-2*r)*j/(dots+1))/length;
         circle(x+(o.x-x)*d,y+(o.y-y)*d,2.1,"white");
@@ -217,7 +243,8 @@ export function createMapPlayer() {
       const o = visible[i],
         delta = o.t - time,
         fade =
-          clamp((time - (o.t - map.pre)) / Math.min(400, map.pre), 0, 1) *
+          clamp((time - (o.t - pre)) / (hd ? pre*.4 : Math.min(400, pre)), 0, 1) *
+          (hd && o.kind==="circle" ? clamp((delta/pre-.3)/.3,0,1) : 1) *
           clamp((o.end + 170 - time) / 170, 0, 1);
       ctx.globalAlpha = fade;
       if (o.kind === "spinner") {
@@ -273,7 +300,8 @@ export function createMapPlayer() {
         }
       }
       if (delta >= -120) {
-        ctx.globalAlpha = fade * clamp((delta + 120) / 120, 0, 1);
+        ctx.globalAlpha = fade * clamp((delta + 120) / 120, 0, 1) *
+          (hd && o.kind==="slider" ? clamp((delta/pre-.3)/.3,0,1) : 1);
         const glow=ctx.createRadialGradient(o.x,o.y+r*.3,0,o.x,o.y,r);
         glow.addColorStop(0,"#26192deb");
         glow.addColorStop(.82,o.colour+"ac");
@@ -283,12 +311,16 @@ export function createMapPlayer() {
         ctx.font = "900 "+Math.max(11,r*.86)+"px Nunito, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(String(o.n), o.x, o.y);
-        if (delta > 0)
+        ctx.save();
+        ctx.translate(o.x,o.y);
+        if(hr) ctx.scale(1,-1);
+        ctx.fillText(String(o.n),0,0);
+        ctx.restore();
+        if (delta > 0 && !hd)
           circle(
             o.x,
             o.y,
-            r * (1 + (3 * delta) / map.pre),
+            r * (1 + (3 * delta) / pre),
             null,
             o.colour,
             2,
@@ -361,14 +393,14 @@ export function createMapPlayer() {
         } catch {
           if (token === playAttempt)
             $("preview-status").textContent =
-              "Аудио недоступно; просмотр без звука.";
+              t("Аудио недоступно; просмотр без звука.");
         }
       }
       if (token !== playAttempt || !map) return;
       playing = true;
       last = performance.now();
       $("play").textContent = "Ⅱ";
-      $("play").setAttribute("aria-label","Пауза");
+      $("play").setAttribute("aria-label",t("Пауза"));
       frame = requestAnimationFrame(tick);
     } finally {
       if (map) $("play").disabled = false;
@@ -378,10 +410,7 @@ export function createMapPlayer() {
   $("back").onclick = () => seek(time - 5000);
   $("forward").onclick = () => seek(time + 5000);
   $("seek").oninput = (e) => seek(Number(e.target.value));
-  $("speed").onchange = (e) => {
-    speed = Number(e.target.value);
-    if (audio) audio.playbackRate = speed;
-  };
+  $("speed").onchange = updateMods;
   $("volume").oninput = () => { if (audio) audio.volume = +$("volume").value; };
   $("attach-audio").onclick = () => $("audio-file").click();
   $("audio-file").onchange = (e) => {
@@ -390,7 +419,7 @@ export function createMapPlayer() {
     stop();
     detachAudio();
     if (file.size > 100 * 1024 * 1024) {
-      $("preview-status").textContent = "Аудио больше 100 MiB";
+      $("preview-status").textContent = t("Аудио больше 100 MiB");
       return;
     }
     const current = new Audio();
@@ -408,7 +437,7 @@ export function createMapPlayer() {
     };
     audio.onerror = () => {
       if (audio === current) {
-        $("preview-status").textContent = "Не удалось прочитать аудио";
+        $("preview-status").textContent = t("Не удалось прочитать аудио");
         detachAudio();
       }
     };

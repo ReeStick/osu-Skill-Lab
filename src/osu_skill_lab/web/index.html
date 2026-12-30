@@ -14,6 +14,7 @@
     <button id="maps-tab" aria-pressed="true">Карты</button>
     <button id="browse-tab" aria-pressed="false">Обзор</button>
   </nav>
+  <button id="language">EN</button>
   <details id="import">
     <summary class="button">+ Добавить карту</summary>
     <div class="import-form">
@@ -36,6 +37,8 @@
       <table id="matrix" aria-label="По стилю и звёздам"></table>
     </div>
   </section>
+  <div id="wallpaper"></div>
+  <dialog id="popup"><button id="dismiss" aria-label="Закрыть">×</button></dialog>
   <div id="maps">
   <form id="filters">
     <div class="intro"><h1>Каталог карт</h1><span>osu!standard · NoMod</span>
@@ -78,6 +81,7 @@
         <label><span>Группировка</span>
           <select id="group" aria-label="Группировка">
             <option value="set">По мапсету</option>
+            <option value="stars">По звёздам</option>
             <option value="map">Без группировки</option>
           </select>
         </label>
@@ -109,7 +113,7 @@
           <p id="analysis-status" class="muted"></p>
           <div id="skills" aria-label="Теги карты"></div>
         </div>
-        <a id="open-osu" class="button" rel="noopener noreferrer" target="_blank">Открыть в osu! <span>↗</span></a>
+        <a id="open-osu" class="button" rel="noopener noreferrer" target="_blank">Открыть на сайте osu! <span>↗</span></a>
       </div>
     </article>
     <section class="panel" id="player" aria-label="Предпросмотр карты">
@@ -124,6 +128,15 @@
         <span id="preview-mode" hidden>NoMod · Предпросмотр</span>
       </div>
       <div class="controls">
+        <div id="mods" aria-label="Моды предпросмотра">
+          <strong>Mods</strong>
+          <button title="Easy" aria-pressed="false">EZ</button>
+          <button title="Hard Rock" aria-pressed="false">HR</button>
+          <button title="Hidden" aria-pressed="false">HD</button>
+          <button title="Double Time" aria-pressed="false">DT</button>
+          <button title="Half Time" aria-pressed="false">HT</button>
+          <button title="NoMod" aria-pressed="true">NM</button>
+        </div>
         <div class="play-controls">
           <button id="play" disabled aria-label="Воспроизвести">▶</button>
           <div class="timeline"><canvas id="density"></canvas><input id="seek" type="range" min="0" max="1" step="1" value="0" disabled aria-label="Позиция"></div>

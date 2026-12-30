@@ -105,12 +105,15 @@ async function main(){
       assert(await page.locator("#library").evaluate(e=>e.getBoundingClientRect().left>document.querySelector("#player").getBoundingClientRect().left));
       await page.locator("#skills").getByRole("button",{name:"Large Jumps",exact:true}).click();
       assert.equal(await page.locator("#picked .chip").count(),2);
+      const removed=page.waitForResponse(r=>r.url().includes("/api/catalogue?")&&!r.url().includes("large+jumps"));
       await page.getByRole("button",{name:"Убрать large jumps"}).click();
+      await removed;
     }
     await page.locator(".map-open").first().click();
     await page.locator("#map-detail").waitFor();
     if (!live) {
       await page.locator("#skills").getByRole("button",{name:"Large Jumps",exact:true}).waitFor();
+      await page.locator("#preview-mode").waitFor();
       if(process.env.OSU_LAB_SMOKE_SCREENSHOT) await page.screenshot({path:process.env.OSU_LAB_SMOKE_SCREENSHOT,fullPage:true});
       revision=2;
       await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
@@ -144,13 +147,21 @@ async function main(){
       await page.click("#maps-tab");
       await page.click(".map-open");
 
+      assert(!await page.locator("#player").isVisible());
+      await page.locator("#popup[open] #card").waitFor();
+      await page.click("#dismiss");
+      assert(!await page.locator("#card").isVisible());
+      await page.setViewportSize({width:1366,height:768});
       await page.locator("#preview-mode").waitFor();
+      for (const mod of ["HR","EZ","DT","HT","HD"]) await page.locator("#mods button").getByText(mod,{exact:true}).click();
+      assert.equal(await page.locator("#preview-mode").innerText(),"EZ + HT + HD");
+      await page.locator("#mods button").getByText("NM",{exact:true}).click();
+      assert(await page.evaluate(()=>document.querySelector("#density").getBoundingClientRect().bottom<=document.querySelector("#seek").getBoundingClientRect().top));
       await page.click("#play");
       await page.getByRole("button",{name:"Пауза"}).click();
       assert.equal(await page.inputValue("#volume"),"0.6");
       await page.setViewportSize({width:1366,height:768});
-      assert(await page.locator("#cover .artwork").evaluate(el=>el.clientWidth===el.parentElement.clientWidth));
-      await page.setViewportSize({width:390,height:844});
+      assert(await page.locator("#player").isVisible());
       await page.selectOption("#tag-scope","primary");
       await page.locator("#weighted-help").waitFor();
       await page.locator(".map-row .tag.primary").waitFor();
@@ -166,6 +177,13 @@ async function main(){
       await page.getByRole("button",{name:"Сбросить"}).click();
       await page.locator("#preview-mode").waitFor();
       assert.equal(previews,downloaded,"the verified preview survives switching away and back");
+      await page.selectOption("#group","stars");
+      await page.locator(".star-heading").waitFor();
+      assert.equal(await page.locator(".star-heading .tag").count(),0);
+      await page.click("#language");
+      await page.locator("html[lang=en] .map-open").waitFor();
+      assert.equal(await page.inputValue('[aria-label="Minimum SR"]'),"4");
+      await page.getByText("Open on the osu! website",{exact:false}).waitFor();
       assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
     }
     assert.deepEqual(errors,[]);
