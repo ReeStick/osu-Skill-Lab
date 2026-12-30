@@ -34,6 +34,7 @@ def exercise_migrations(connection: Connection) -> None:
         "analysis_results",
         "beatmap_inputs",
         "beatmap_sources",
+        "catalogue_sync",
         "difficulty_snapshots",
         "lab_label_events",
         "lab_model_examples",

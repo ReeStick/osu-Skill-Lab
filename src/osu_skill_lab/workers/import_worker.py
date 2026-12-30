@@ -2,7 +2,7 @@ import asyncio
 import logging
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.preparation import full_pipeline_identity, pipeline_identity
@@ -15,7 +15,7 @@ from osu_skill_lab.application.service import (
 from osu_skill_lab.application.sources import MirrorError, SourceReceipt
 from osu_skill_lab.infrastructure import job_repository
 from osu_skill_lab.infrastructure.database import Database
-from osu_skill_lab.infrastructure.job_models import AnalysisJob
+from osu_skill_lab.infrastructure.job_models import AnalysisJob, CatalogueSync
 from osu_skill_lab.infrastructure.job_repository import ClaimedJob
 from osu_skill_lab.infrastructure.rabbitmq import RabbitBroker
 from osu_skill_lab.workers.runtime import WorkerRestartRequired as WorkerRestartRequired
@@ -117,6 +117,12 @@ class ImportWorker:
         except LeaseLost:
             return
         except MirrorError as exc:
+            if exc.code == "mirror_forbidden":
+                logger.error("Hinamizawa denied access (401/403)")
+                async with self.database.session() as session, session.begin():
+                    await session.execute(
+                        update(CatalogueSync).where(CatalogueSync.id == 1).values(issue=exc.code)
+                    )
             await self._fail(
                 job,
                 exc.code,

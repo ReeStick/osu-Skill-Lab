@@ -82,7 +82,12 @@ async def get_batch(session: AsyncSession, batch_id: UUID) -> BatchView | None:
 
 
 async def submit(
-    session: AsyncSession, request: BatchRequest, key: UUID, *, include_segments: bool = False
+    session: AsyncSession,
+    request: BatchRequest,
+    key: UUID,
+    *,
+    include_segments: bool = False,
+    archive: bool = False,
 ) -> BatchView:
     # Global admission serialization; also makes concurrent idempotency replays atomic.
     await session.execute(text("SELECT pg_advisory_xact_lock(73519241)"))
@@ -106,7 +111,7 @@ async def submit(
         id=uuid4(),
         idempotency_key=key,
         request_sha256=fingerprint,
-        provider=request.provider,
+        provider="data.ppy.sh" if archive else request.provider,
         algorithm_version=algorithm,
         parser_version=parser,
         configuration_sha256=config,

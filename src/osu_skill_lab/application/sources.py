@@ -21,7 +21,7 @@ class SourceReceipt:
     file_source_layer: str | None = None
     metadata_freshness: str | None = None
     http_etag: str | None = None
-    provider: Literal["hinamizawa"] = "hinamizawa"
+    provider: Literal["hinamizawa", "data.ppy.sh"] = "hinamizawa"
     adapter_version: str = HINAMIZAWA_ADAPTER_VERSION
     metadata_schema_version: str = HINAMIZAWA_SCHEMA_VERSION
 

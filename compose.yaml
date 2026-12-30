@@ -61,6 +61,9 @@ services:
 
   api:
     <<: *app
+    environment:
+      <<: *app-env
+      OSU_LAB_DATABASE_TIMEOUT_SECONDS: ${OSU_LAB_API_DATABASE_TIMEOUT_SECONDS:-12}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -81,6 +84,19 @@ services:
         condition: service_completed_successfully
       rabbitmq:
         condition: service_healthy
+    restart: unless-stopped
+
+  sync:
+    <<: *app
+    environment:
+      <<: *app-env
+      OSU_LAB_DATABASE_TIMEOUT_SECONDS: "30"
+    command: ["python", "-m", "osu_skill_lab.workers.catalogue_sync"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      worker:
+        condition: service_started
     restart: unless-stopped
 
   worker:

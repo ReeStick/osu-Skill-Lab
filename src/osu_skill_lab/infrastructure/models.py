@@ -173,7 +173,7 @@ class BeatmapSource(Base):
             "metadata_schema_version",
             name="uq_beatmap_sources_observation",
         ),
-        CheckConstraint("provider = 'hinamizawa'", name="known_provider"),
+        CheckConstraint("provider IN ('hinamizawa', 'data.ppy.sh')", name="known_provider"),
         CheckConstraint(
             "requested_beatmap_id > 0 AND metadata_beatmap_set_id > 0", name="positive_ids"
         ),
