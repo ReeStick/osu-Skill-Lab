@@ -38,9 +38,11 @@ async def chunks(data: bytes = b"input") -> AsyncIterator[bytes]:
     yield data
 
 
-def no_database() -> Database:
+def cache_miss_database() -> Database:
     database = MagicMock(spec=Database)
-    database.session.side_effect = AssertionError("Database must not be used for rejected input")
+    session = database.session.return_value.__aenter__.return_value
+    session.begin = MagicMock()
+    session.execute = AsyncMock(return_value=MagicMock(first=lambda: None))
     return cast(Database, database)
 
 
@@ -53,7 +55,7 @@ async def submitted(executor: ControlledExecutor, count: int) -> None:
 
 async def test_capacity_is_reserved_before_consuming_another_request_body() -> None:
     executor = ControlledExecutor()
-    service = AnalysisService(no_database(), executor, max_in_flight=1)
+    service = AnalysisService(cache_miss_database(), executor, max_in_flight=1)
     first = asyncio.create_task(service.analyze_stream(chunks()))
     await submitted(executor, 1)
     consumed = False
@@ -73,7 +75,7 @@ async def test_capacity_is_reserved_before_consuming_another_request_body() -> N
 
 async def test_cancelled_request_keeps_capacity_until_its_process_finishes() -> None:
     executor = ControlledExecutor()
-    service = AnalysisService(no_database(), executor, max_in_flight=1)
+    service = AnalysisService(cache_miss_database(), executor, max_in_flight=1)
     first = asyncio.create_task(service.analyze_stream(chunks()))
     await submitted(executor, 1)
     first.cancel()
@@ -94,7 +96,7 @@ async def test_cancelled_request_keeps_capacity_until_its_process_finishes() -> 
 
 async def test_oversized_stream_does_not_submit_work_or_leak_capacity() -> None:
     executor = ControlledExecutor()
-    service = AnalysisService(no_database(), executor, max_in_flight=1)
+    service = AnalysisService(cache_miss_database(), executor, max_in_flight=1)
 
     async def oversized() -> AsyncIterator[bytes]:
         yield b"x" * (4 * 1024 * 1024)
@@ -115,7 +117,7 @@ async def test_process_failure_returns_generic_unavailability_and_releases_capac
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     executor = ControlledExecutor()
-    service = AnalysisService(no_database(), executor, max_in_flight=1)
+    service = AnalysisService(cache_miss_database(), executor, max_in_flight=1)
     first = asyncio.create_task(service.analyze_stream(chunks()))
     await submitted(executor, 1)
     executor.futures[0].set_exception(BrokenProcessPool("private internals"))

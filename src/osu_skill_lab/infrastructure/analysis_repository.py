@@ -1,12 +1,18 @@
 from dataclasses import asdict, fields
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentMetadata
 from osu_skill_lab.analysis.classifier import MODEL_ID
-from osu_skill_lab.analysis.difficulty import DifficultySnapshot, difficulty_identity
+from osu_skill_lab.analysis.difficulty import (
+    DIFFICULTY_CONFIGURATION,
+    DifficultySnapshot,
+    canonical_sha256,
+    difficulty_identity,
+)
 from osu_skill_lab.analysis.features import BasicFeatures
 from osu_skill_lab.analysis.models import DifficultySettings
 from osu_skill_lab.application.contracts import (
@@ -16,20 +22,57 @@ from osu_skill_lab.application.contracts import (
     SaveAnalysisOutcome,
 )
 from osu_skill_lab.application.osu_metadata import OsuMetadata
-from osu_skill_lab.application.preparation import PreparedAnalysis
-from osu_skill_lab.application.segment_preparation import segment_identity
+from osu_skill_lab.application.preparation import PreparedAnalysis, pipeline_identity
+from osu_skill_lab.application.segment_preparation import segment_configuration, segment_identity
 from osu_skill_lab.application.sources import SourceObservation
 from osu_skill_lab.infrastructure import (
     difficulty_repository,
     segment_repository,
     source_repository,
 )
+from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult
 from osu_skill_lab.infrastructure.models import (
     AnalysisResult,
     BeatmapInput,
     OsuBeatmapMatch,
     TagPrediction,
 )
+from osu_skill_lab.infrastructure.segment_models import SegmentResult
+
+
+def current_results(
+    *, difficulty: bool = True, segments: bool = False, legacy: bool = False
+) -> Select[Any]:
+    """Only reuse complete outputs for the exact requested pipeline."""
+    algorithm, parser, config = pipeline_identity()
+    query = (
+        select(AnalysisResult.id, BeatmapInput)
+        .select_from(AnalysisResult)
+        .join(BeatmapInput, BeatmapInput.id == AnalysisResult.input_id)
+        .where(
+            AnalysisResult.algorithm_version == algorithm,
+            AnalysisResult.parser_version == parser,
+            AnalysisResult.configuration_sha256 == config,
+        )
+    )
+    if difficulty:
+        query = (
+            query.join(TagPrediction, TagPrediction.analysis_id == AnalysisResult.id)
+            .join(DifficultyResult, DifficultyResult.input_id == BeatmapInput.id)
+            .where(
+                TagPrediction.model_id == MODEL_ID,
+                DifficultyResult.parser_version == parser,
+                DifficultyResult.configuration == asdict(DIFFICULTY_CONFIGURATION),
+                DifficultyResult.status == "complete",
+            )
+        )
+    if segments:
+        query = query.join(SegmentResult, SegmentResult.input_id == BeatmapInput.id).where(
+            SegmentResult.parser_version == parser,
+            SegmentResult.configuration_sha256 == canonical_sha256(segment_configuration(legacy)),
+            SegmentResult.status == "complete",
+        )
+    return query
 
 
 def _record(
@@ -167,7 +210,9 @@ async def list_analyses(
     return AnalysisPage(items, items[-1].id if len(rows) > limit else None)
 
 
-async def save_analysis(session: AsyncSession, candidate: PreparedAnalysis) -> SaveAnalysisOutcome:
+async def persist_analysis(
+    session: AsyncSession, candidate: PreparedAnalysis
+) -> tuple[int, int, bool]:
     snapshot = candidate.engine_difficulty
     segment = candidate.segment_snapshot
     if segment is not None and (
@@ -268,6 +313,11 @@ async def save_analysis(session: AsyncSession, candidate: PreparedAnalysis) -> S
             .returning(TagPrediction.analysis_id)
         )
         created = created or saved is not None
+    return input_id, result_id, created
+
+
+async def save_analysis(session: AsyncSession, candidate: PreparedAnalysis) -> SaveAnalysisOutcome:
+    _, result_id, created = await persist_analysis(session, candidate)
     record = await get_analysis(session, result_id)
     if record is None:
         raise RuntimeError("Saved analysis is not visible")
