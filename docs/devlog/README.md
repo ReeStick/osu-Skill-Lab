@@ -1,5 +1,24 @@
 # Devlog
 
+- 30.12, список мапсетов справа на /lab. В Karakuri Pierrot вместо пяти
+  карточек одна раскрытая группа с пятью сложностями и общим предпросмотром.
+  У Wanpachi's Hard #3981185 (3,63★) скрыты четыре тега, расчёт сохранён.
+  Снимки в .tools/before-karakuri.png, karakuri-sets.png, censored-sets.png,
+  mobile-sets.png. В каталоге 30 706 мапсетов и 122 668 карт,
+  122 572 с прогнозом. Сверены все 339 расчётов v3 в 333 мапсетах.
+  Для CENSORED!! #489566 в scope=primary с tag=jumps остаётся EXH*UST!!
+  из семи сложностей. В заголовке по-прежнему Bursts, Jumps, Streams.
+  В поиске и обзоре ниже 4★ только 68 Slider Tech, Reading в модели нет.
+  Пагинация по мапсетам, sort и set_leaders добавлены без миграций.
+  Лимит загрузки .osu (429) обрабатывается по Retry-After, в памяти вкладки
+  до шести проверенных файлов. На живой проверке отказов 401/403 не было.
+  `pytest -q` на PostgreSQL lab_test с OSU_REFERENCE_DLL дал 553 passed,
+  11 skipped (тестовый RabbitMQ и OSU_CURRENT_REFERENCE_DLL не заданы).
+  Ruff check и format --check, mypy src, `node --test tests/web/*.test.mjs`
+  (4 passed), `node tests/web/catalogue-browser.cjs` с фикстурой и на
+  локальном API прошли. Проверены окна от 320 до 1920 px. Обновлён только api
+  через `docker compose build api` и `docker compose up -d --no-deps --no-build --wait api`.
+
 - 30.12, [ведущие паттерны](../experiments/weighted-roles.md).
   На 339 из 122 668 публичных карт готовы снимки v3. Без массового пересчёта.
   На State Of Mind #1746034 запрос State Of Mind stars>=7 tag=jumps
