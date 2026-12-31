@@ -55,6 +55,11 @@ function el(tag, text, cls) {
 }
 const form = $("filters"), input = $("query"), picker = $("tag-picker");
 const picked = new Map(), ranges = [];
+function metricFor(tag) {
+  if (tag==="consistency") return t("Ровные участки");
+  if (tag==="finger control" || tag==="stamina") return t("Доля нагрузки на нажатия");
+  return t("Доля нагрузки");
+}
 function weightedTags(items) {
   if (!items) return el("span",t("Нет расчёта v3"),"muted");
   const box=el("div",null,"tag-list");
@@ -62,8 +67,7 @@ function weightedTags(items) {
     const label=scopeNames[item.role];
     const button=el("button",titleCase(item.tag)+" · "+percent(item.difficulty_share),"tag "+item.role);
     button.dataset.family=item.tag;
-    const metric=t(item.tag==="consistency" ? "Ровные участки" : "Доля нагрузки");
-    button.title=label+" · "+metric;
+    button.title=label+" · "+metricFor(item.tag);
     button.setAttribute("aria-label",button.title+" · "+button.textContent);
     button.onclick=()=>{
       addTag(item.tag);
@@ -274,7 +278,7 @@ function inlineTags(row) {
   for (const t of measured) {
     if (t.role==="present") continue;
     const label=t.role==="primary" ? primary(t.tag) : el("span",titleCase(t.tag),"tag "+t.role);
-    label.title=scopeNames[t.role]+" · "+percent(t.difficulty_share);
+    label.title=scopeNames[t.role]+" · "+metricFor(t.tag)+" · "+percent(t.difficulty_share);
     box.append(label);
   }
   return box;
@@ -550,7 +554,7 @@ function renderDetail(detail) {
   const bpm=number(f.red_bpm_min)+(f.red_bpm_max!==f.red_bpm_min?"–"+number(f.red_bpm_max):"");
   $("song-info").replaceChildren(starBadge(sr,"★ "+(sr==null?"—":sr.toFixed(2))),el("span","BPM "+bpm),el("span",duration));
   $("map-stats").replaceChildren(...[["AR",d.approach_rate],["OD",d.overall_difficulty],["CS",d.circle_size],["HP",d.hp_drain_rate]].map(([k,v])=>el("span",k+" "+number(v))));
-  $("analysis-status").textContent=!id?t("Карта вне общего каталога"):sr!=null && sr<4?t("Ниже 4★ · только Slider Tech и Reading"):"";
+  $("analysis-status").textContent=!id?t("Карта вне общего каталога"):sr!=null && sr<4?t("Ниже 4★ · только Sliders и Reading"):"";
   const skills=$("skills");
   skills.replaceChildren();
   if (detail.weighted_tags?.length) skills.append(weightedTags(detail.weighted_tags));

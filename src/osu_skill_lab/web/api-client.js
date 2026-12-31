@@ -1,7 +1,8 @@
 export const locale = localStorage.getItem("lab-language")==="en" ? "en" : "ru";
 const english = {
   "v3 · Пробные навыки": "v3 · Trial skills",
-  "Только пересчитанные карты. Поиск включает ведущие и вторичные теги. Consistency показывает долю ровных участков, остальные проценты — долю нагрузки. Anti Aim отмечает неудобные движения вне Alternate.": "Recalculated maps only. Search includes primary and secondary tags. Consistency shows the share of steady sections. Other percentages show strain share. Anti Aim marks awkward movement outside Alternate.",
+  "В поиске участвуют ведущие и вторичные теги. Цветом выделены ведущие. Проценты отражают нагрузку, у Consistency — долю ровных участков.": "Search includes primary and secondary tags. Colour marks primary tags. Percentages show load share, or the share of steady sections for Consistency.",
+  "Доля нагрузки на нажатия": "Tapping load share",
   "Ровные участки": "Steady sections",
   "Доля нагрузки": "Strain share",
   "Карты v3 · ": "v3 maps · ",
@@ -108,7 +109,7 @@ const english = {
   "Нет выбранной карты": "No map selected",
   "Нет результатов": "No results",
   "Карта вне общего каталога": "Outside the public catalogue",
-  "Ниже 4★ · только Slider Tech и Reading": "Below 4★ · Slider Tech and Reading only",
+  "Ниже 4★ · только Sliders и Reading": "Below 4★ · Sliders and Reading only",
   "Загружаем карту…": "Loading beatmap…",
   "Готовим просмотр…": "Preparing preview…",
   "Выбери другую карту": "Choose another beatmap",

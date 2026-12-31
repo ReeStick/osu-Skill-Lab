@@ -164,12 +164,14 @@ async def test_trial_isolated_from_scoutsu_and_segments(
             candidate.source_sha256.hex(): {
                 "consistency": 0.84,
                 "anti aim": 0.38,
-                "reading": 0.18,
+                "reading": 0.68,
+                "sliders": 0.45,
                 "jumps": 0.03,
             }
         }
-        assert await save_trial(session, trial_model_id(), report) == 1
-        assert await save_trial(session, trial_model_id(), report) == 0
+        eligible = {candidate.source_sha256.hex(): {"anti aim", "consistency"}}
+        assert await save_trial(session, trial_model_id(), report, eligible) == 1
+        assert await save_trial(session, trial_model_id(), report, eligible) == 0
     app = create_app(database_settings)
     async with app.router.lifespan_context(app):
         app.state.database.session_factory.configure(bind=migrated_engine)
@@ -179,7 +181,7 @@ async def test_trial_isolated_from_scoutsu_and_segments(
             url = "/lab/api/catalogue"
             params = {"scope": "trial", "group": "set"}
             low = (await client.get(url, params=params)).json()
-            assert [v["tag"] for v in low["rows"][0]["weighted_tags"]] == ["reading"]
+            assert [v["tag"] for v in low["rows"][0]["weighted_tags"]] == ["reading", "sliders"]
             assert (await client.get(url, params={**params, "tag": "consistency"})).json()[
                 "catalogue_maps"
             ] == 0
@@ -193,7 +195,12 @@ async def test_trial_isolated_from_scoutsu_and_segments(
             assert len(page["available_tags"]) == 13
             row = page["rows"][0]
             assert row["predictions"] is None
-            assert [t["role"] for t in row["weighted_tags"]] == ["primary", "primary", "secondary"]
+            assert [t["role"] for t in row["weighted_tags"]] == [
+                "primary",
+                "primary",
+                "secondary",
+                "secondary",
+            ]
             detail = (await client.get(f"/lab/api/analyses/{saved.record.id}?scope=trial")).json()
             assert row["weighted_tags"] == detail["weighted_tags"]
             assert (await client.get(url, params={"scope": "primary"})).json()[

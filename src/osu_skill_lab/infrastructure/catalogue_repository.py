@@ -29,7 +29,7 @@ from osu_skill_lab.application.catalogue import (
 )
 from osu_skill_lab.application.preparation import pipeline_identity
 from osu_skill_lab.application.segment_preparation import segment_configuration
-from osu_skill_lab.application.skill_profile import trial_model_id
+from osu_skill_lab.application.skill_profile import trial_leaders_id, trial_model_id
 from osu_skill_lab.infrastructure import analysis_repository, segment_repository
 from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult
 from osu_skill_lab.infrastructure.job_models import CatalogueSync
@@ -151,19 +151,31 @@ async def sync_status(session: AsyncSession) -> SyncStatus:
     )
 
 
+def trial_visible(names: list[str], sr: float | None) -> list[str]:
+    if sr is None or sr >= TAG_MIN_SR:
+        return names
+    return [k for k in names if k in TRIAL_LOW_SR]
+
+
+TRIAL_LOW_SR = LOW_SR_EXCEPTIONS | {"sliders"}
+
+
 def trial_tags(
-    names: list[str] | None, scores: list[float] | None, sr: float | None
+    names: list[str] | None, scores: list[float] | None, sr: float | None, primary: list[str]
 ) -> list[WeightedTag] | None:
     if names is None or scores is None:
         return None
     values = dict(zip(names, scores, strict=True))
-    roles = skill_trial.trial_roles(values)
-    visible = visible_predictions(names, sr) or []
+    visible = trial_visible(names, sr)
     return [
         WeightedTag(
-            tag=k, role=roles[k], difficulty_share=values[k], note_coverage=None, episodes=None
+            tag=k,
+            role="primary" if k in primary else "secondary",
+            difficulty_share=values[k],
+            note_coverage=None,
+            episodes=None,
         )
-        for k in sorted(visible, key=lambda k: (roles[k] != "primary", -values[k], k))
+        for k in sorted(visible, key=lambda k: (k not in primary, -values[k], k))
     ]
 
 
@@ -205,7 +217,11 @@ async def styles(session: AsyncSession, scope: TagScope = "model") -> StyleOverv
     total = 0
     for level, tags, size in await session.execute(statement):
         total += size
-        names = set(tags) if level >= TAG_MIN_SR else set(tags).intersection(LOW_SR_EXCEPTIONS)
+        names = (
+            set(tags)
+            if level >= TAG_MIN_SR
+            else set(tags).intersection(TRIAL_LOW_SR if trial else LOW_SR_EXCEPTIONS)
+        )
         for tag in () if trial else tuple(names):
             if tag in parents:
                 names.update(parents[tag])
@@ -303,16 +319,14 @@ async def set_leaders(
 ) -> dict[int, list[str]]:
     if not ids:
         return {}
-    base, sid = with_set_id(public_catalogue(trial_model_id() if trial else MODEL_ID))
+    base, sid = with_set_id(public_catalogue(trial_leaders_id() if trial else MODEL_ID))
     if trial:
         leaders: dict[int, set[str]] = {sid_: set() for sid_ in ids}
-        rows = base.with_only_columns(
-            sid, TagPrediction.tags, TagPrediction.scores, DifficultyResult.star_rating
-        ).where(sid.in_(ids), TagPrediction.analysis_id.is_not(None))
-        for key, names, scores, sr in await session.execute(rows):
-            leaders[key].update(
-                t.tag for t in trial_tags(names, scores, sr) or [] if t.role == "primary"
-            )
+        rows = base.with_only_columns(sid, TagPrediction.tags, DifficultyResult.star_rating).where(
+            sid.in_(ids), TagPrediction.analysis_id.is_not(None)
+        )
+        for key, names, sr in await session.execute(rows):
+            leaders[key].update(trial_visible(names, sr))
         return {key: sorted(names) for key, names in leaders.items()}
     families = {kind: name for name, kind in ACTIVE.items()}
     query = (
@@ -373,7 +387,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             if name not in skill_trial.TAGS:
                 raise ValueError("Неизвестный тег")
             match_tag = TagPrediction.tags.overlap([name])
-            if name not in LOW_SR_EXCEPTIONS:
+            if name not in TRIAL_LOW_SR:
                 match_tag = and_(eligible, match_tag)
             if focus is None and not raw.startswith("-"):
                 focus = TagPrediction.scores[func.array_position(TagPrediction.tags, name)]
@@ -500,6 +514,17 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
     page = hits if grouped else hits[: filters.limit]
     if not grouped and len(hits) > filters.limit:
         next_cursor = f"{page[-1][6]}:{page[-1][0].id}"
+    primary: dict[int, list[str]] = {}
+    if trial and page:
+        primary = {
+            aid: names
+            for aid, names in await session.execute(
+                select(TagPrediction.analysis_id, TagPrediction.tags).where(
+                    TagPrediction.model_id == trial_leaders_id(),
+                    TagPrediction.analysis_id.in_([hit[0].id for hit in page]),
+                )
+            )
+        }
     snapshot_ids = [hit[4] for hit in page if hit[4] is not None and not trial]
     skills = await session.scalars(
         select(MapSkillCoverage)
@@ -522,7 +547,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
             CatalogueRow(
                 analysis_id=result.id,
                 predictions=None if trial else visible_predictions(predictions, sr),
-                weighted_tags=trial_tags(predictions, scores, sr)
+                weighted_tags=trial_tags(predictions, scores, sr, primary[result.id])
                 if trial
                 else ([] if restricted else profiles.get(snapshot_id, []))
                 if snapshot_id is not None
@@ -612,9 +637,12 @@ async def detail(
     )
     if scope == "trial":
         trial = await session.get(TagPrediction, (analysis_id, trial_model_id()))
+        leaders = await session.get(TagPrediction, (analysis_id, trial_leaders_id()))
         return MapDetail(
             sr=sr,
-            weighted_tags=trial_tags(trial.tags, trial.scores, sr) if trial else None,
+            weighted_tags=trial_tags(trial.tags, trial.scores, sr, leaders.tags)
+            if trial and leaders
+            else None,
             predictions=None,
             analysis=record,
             current_identity=current_identity,

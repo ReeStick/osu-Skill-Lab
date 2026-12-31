@@ -369,7 +369,7 @@ async def test_set_leaders_ignore_search_and_paging(
         assert found.rows[0].beatmap_id == 2
         for order in ["stars_desc", "stars_asc", "recent"]:
             cursor = None
-            seen = []
+            seen: list[int | None] = []
             while True:
                 result = await catalogue(
                     session,
