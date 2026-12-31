@@ -29,6 +29,7 @@ function json(res,value){res.setHeader("Content-Type","application/json");res.en
 let revision = 1, previews=0;
 function handler(req,res) {
   const url = new URL(req.url,"http://localhost");
+  if (url.pathname==="/lab/api/account") return json(res,{login_available:true,user:null,csrf:null});
   if (url.pathname==="/lab/api/sync") {
     return json(res,{archive:"test",revision,imported:revision,skipped:0,issue:revision===3?"mirror_forbidden":null});
   }
@@ -60,7 +61,7 @@ function handler(req,res) {
   if (url.pathname.startsWith("/lab/assets/") || url.pathname==="/lab") {
     const file=path.join(web,url.pathname==="/lab"?"index.html":path.basename(url.pathname));
     if(fs.existsSync(file)){
-      res.setHeader("Content-Type",({".js":"text/javascript",".html":"text/html",".css":"text/css",".svg":"image/svg+xml",".woff2":"font/woff2"})[path.extname(file)]);
+      res.setHeader("Content-Type",({".js":"text/javascript",".html":"text/html",".css":"text/css",".svg":"image/svg+xml",".woff2":"font/woff2",".png":"image/png"})[path.extname(file)]);
       res.end(fs.readFileSync(file));return;
     }
   }
@@ -81,6 +82,20 @@ async function main(){
     await page.locator("#tag-picker option[value=jumps]").waitFor({state:"attached"});
     await page.selectOption("#tag-picker","jumps");
     if (!live) {
+      await page.locator("#skills .primary").waitFor();
+      assert(await page.locator("#browse-tab").isHidden());
+      assert(await page.locator("#sync-strip").isHidden());
+      assert(await page.locator("#trial-help").isHidden());
+      assert.equal(await page.locator("#skills .primary").innerText(),"Jumps");
+      assert(await page.locator("#admin-tab").isHidden());
+      await page.click("#about-tab");
+      await page.locator("#about-page").waitFor();
+      assert(await page.locator("#maps").isHidden());
+      await page.click("#settings-tab");
+      await page.locator("#developer-mode").check();
+      await page.click("#maps-tab");
+      assert(await page.locator("#browse-tab").isVisible());
+      assert.match(await page.locator("#skills .primary").innerText(),/61%/);
       await page.getByText("Импорт data.ppy.sh",{exact:false}).waitFor();
       await page.click("#expand");
       const bpm = page.getByLabel("BPM от",{exact:true});

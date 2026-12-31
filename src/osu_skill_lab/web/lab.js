@@ -1,5 +1,6 @@
 import { api, request, locale, t } from "./api-client.js";
 import { createMapPlayer } from "./map-player.js";
+import { setupAccounts } from "./account-ui.js";
 
 const $ = id => document.getElementById(id);
 document.documentElement.lang=locale;
@@ -21,6 +22,9 @@ $("language").onclick=()=>{
   localStorage.setItem("lab-language",locale==="en"?"ru":"en");
   location.reload();
 };
+let developerMode=localStorage.getItem("mattern-developer")==="1";
+document.body.classList.toggle("developer-mode",developerMode);
+document.body.classList.add("show-maps");
 const mobile = matchMedia("(max-width: 1000px)");
 const popup = $("popup");
 function layout() {
@@ -65,10 +69,12 @@ function weightedTags(items) {
   const box=el("div",null,"tag-list");
   for (const item of items) {
     const label=scopeNames[item.role];
-    const button=el("button",titleCase(item.tag)+" · "+percent(item.difficulty_share),"tag "+item.role);
+    const button=el("button",titleCase(item.tag),"tag "+item.role);
     button.dataset.family=item.tag;
-    button.title=label+" · "+metricFor(item.tag);
-    button.setAttribute("aria-label",button.title+" · "+button.textContent);
+    button.append(el("span"," · "+percent(item.difficulty_share),"developer-only"));
+    button.dataset.publicTitle=label;
+    button.dataset.devTitle=label+" · "+metricFor(item.tag)+" · "+percent(item.difficulty_share);
+    button.title=developerMode ? button.dataset.devTitle : label;
     button.onclick=()=>{
       addTag(item.tag);
       setView(false);
@@ -278,7 +284,9 @@ function inlineTags(row) {
   for (const t of measured) {
     if (t.role==="present") continue;
     const label=t.role==="primary" ? primary(t.tag) : el("span",titleCase(t.tag),"tag "+t.role);
-    label.title=scopeNames[t.role]+" · "+metricFor(t.tag)+" · "+percent(t.difficulty_share);
+    label.dataset.publicTitle=scopeNames[t.role];
+    label.dataset.devTitle=scopeNames[t.role]+" · "+metricFor(t.tag)+" · "+percent(t.difficulty_share);
+    label.title=developerMode ? label.dataset.devTitle : label.dataset.publicTitle;
     box.append(label);
   }
   return box;
@@ -375,14 +383,32 @@ function markSelected() {
   }
 }
 function setView(browse) {
-  if (browse) player.pause();
-  $("maps").hidden = browse;
-  $("import").open = false;
-  $("browse").hidden = !browse;
-  $("maps-tab").setAttribute("aria-pressed", String(!browse));
-  $("browse-tab").setAttribute("aria-pressed", String(browse));
+  showPage(browse && developerMode ? "browse" : "maps");
+}
+function showPage(name) {
+  if(name!=="maps") {player.pause(); popup.close();}
+  $("import").open=false;
+  for(const [key,id] of [["maps","maps"],["browse","browse"],["about","about-page"],["settings","settings-page"],["admin","admin-page"]]){
+    $(id).hidden=name!==key;
+    $(key+"-tab").setAttribute("aria-pressed",String(name===key));
+  }
+  document.body.classList.toggle("show-maps",name==="maps");
   window.scrollTo(0,0);
 }
+$("about-tab").onclick=()=>showPage("about");
+$("about-maps").onclick=()=>showPage("maps");
+$("settings-tab").onclick=()=>showPage("settings");
+$("profile-button").onclick=()=>showPage("settings");
+$("developer-mode").checked=developerMode;
+$("developer-mode").onchange=()=>{
+  developerMode=$("developer-mode").checked;
+  localStorage.setItem("mattern-developer",developerMode?"1":"0");
+  document.body.classList.toggle("developer-mode",developerMode);
+  for(const tag of document.querySelectorAll("[data-dev-title]")){
+    tag.title=developerMode?tag.dataset.devTitle:tag.dataset.publicTitle;
+  }
+  if(!developerMode && !$("browse").hidden) showPage("maps");
+};
 function chooseCell(name, level) {
   picked.clear();
   picked.set(name,false);
@@ -434,6 +460,7 @@ function renderMatrix({counts,rated_maps}) {
 }
 let overviewToken = 0;
 async function showBrowse() {
+  if(!developerMode) return;
   setView(true);
   const token = ++overviewToken;
   $("matrix").replaceChildren();
@@ -485,7 +512,7 @@ async function loadCatalogue(append = false, silent = false, preserve = false) {
     cursor = page.next_cursor;
     $("more").hidden = !cursor;
     $("catalogue-status").textContent = page.catalogue_maps
-      ? t("Карт · ")+fmt(page.catalogue_maps)+" · v3"
+      ? t("Карт · ")+fmt(page.catalogue_maps)
       : t("По выбранным параметрам карт нет");
     $("list-summary").textContent = (grouped && page.catalogue_sets!=null?t("Мапсетов · ")+fmt(page.catalogue_sets):"");
     if (!append && !preserve) {
@@ -688,7 +715,7 @@ $("upload-files").onchange=e=>{if(e.target.files[0]) importMap("/analyses",e.tar
 let revision = null;
 let pending = false;
 function canRefresh() {
-  return !document.hidden && !manualSelection && !player.isPlaying() && !$("import").open &&
+  return !document.hidden && ( !$("maps").hidden || !$("browse").hidden ) && !manualSelection && !player.isPlaying() && !$("import").open &&
     window.scrollY < 60 && !$("map-list").contains(document.activeElement) &&
     !loadedExtra && $("list-scroll").scrollTop < 50 && document.activeElement !== input;
 }
@@ -745,3 +772,5 @@ layout();
 setInterval(checkSync,10000);
 checkSync();
 loadCatalogue();
+
+setupAccounts(showPage);

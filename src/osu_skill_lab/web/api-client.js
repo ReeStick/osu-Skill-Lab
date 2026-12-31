@@ -1,5 +1,52 @@
 export const locale = localStorage.getItem("lab-language")==="en" ? "en" : "ru";
 const english = {
+  "Настройки": "Settings",
+  "Админ": "Admin",
+  "Войти через osu!": "Sign in with osu!",
+  "Выйти": "Sign out",
+  "Найди карты, которые подходят твоему стилю игры.": "Find beatmaps that match your playstyle.",
+  "Mattern — независимый каталог для osu!standard. Он анализирует игровые паттерны и помогает находить карты для тренировки конкретных навыков.": "Mattern is an independent osu!standard catalogue. It analyses gameplay patterns to help you find maps for specific skills.",
+  "Перейти к картам": "Browse beatmaps",
+  "Поиск по навыкам": "Search by skill",
+  "Комбинируй теги, звёзды и параметры карты. Цветные теги показывают её ведущие навыки.": "Combine tags, star rating and map settings. Coloured tags identify the main skills.",
+  "Предпросмотр": "Preview",
+  "Посмотри паттерны и изменения плотности прямо в каталоге, затем открой карту на osu!.": "Preview patterns and density changes in the catalogue, then open the map on osu!.",
+  "Как работает классификация": "How classification works",
+  "Теги вычисляются по геометрии, таймингам и нагрузке NoMod. Определения развиваются на основе проверок карт и отзывов игроков.": "Tags are calculated from geometry, timing and NoMod strain. Their definitions evolve through map reviews and player feedback.",
+  "Mattern — проект сообщества, не связанный официально с osu!. Каталог использует публичные данные osu! и зеркала карт.": "Mattern is an independent community project. The catalogue uses public osu! data and beatmap mirrors.",
+  "Режим разработчика": "Developer mode",
+  "Показывать проценты тегов, состояние синхронизации, сведения об анализаторе и обзор по стилям.": "Show tag percentages, sync status, analyser details and the style overview.",
+  "Аккаунт osu!": "osu! account",
+  "Профиль osu!": "osu! profile",
+  "Владелец": "Owner",
+  "Администратор": "Administrator",
+  "Войди через osu!, чтобы связать профиль.": "Sign in with osu! to link your profile.",
+  "Вход пока не настроен.": "Sign-in is not configured.",
+  "Не удалось загрузить аккаунт.": "Could not load account.",
+  "Вход отменён.": "Sign-in cancelled.",
+  "Не удалось войти через osu!. Проверь настройки OAuth.": "Could not sign in with osu!. Check OAuth settings.",
+  "Управление каталогом": "Catalogue administration",
+  "Обработка карт": "Beatmap processing",
+  "Пауза применяется после завершения текущей работы.": "Processing pauses after current work finishes.",
+  "Приостановлена": "Paused",
+  "Разрешена": "Enabled",
+  "Приостановить": "Pause",
+  "Возобновить": "Resume",
+  "Архив data.ppy.sh": "data.ppy.sh archive",
+  "Текущий архив": "Current archive",
+  "Найденный архив": "Discovered archive",
+  "Ищем архив…": "Searching for archive…",
+  "Состояние источника": "Source status",
+  "Найден новый архив. Требуется проверка контрольной суммы перед импортом.": "New archive found. Verify its checksum before importing.",
+  "Найти свежий архив": "Find latest archive",
+  "Повторить после отказа": "Retry after access denial",
+  "Администраторы": "Administrators",
+  "Пользователь должен хотя бы один раз войти через osu!.": "The user must sign in with osu! at least once.",
+  "Выдать права": "Grant admin",
+  "Снять права": "Remove admin",
+  "Выполняется…": "Working…",
+  "Map processing is paused": "Map processing is paused",
+
   "v3 · Пробные навыки": "v3 · Trial skills",
   "В поиске участвуют ведущие и вторичные теги. Цветом выделены ведущие. Проценты отражают нагрузку, у Consistency — долю ровных участков.": "Search includes primary and secondary tags. Colour marks primary tags. Percentages show load share, or the share of steady sections for Consistency.",
   "Доля нагрузки на нажатия": "Tapping load share",
@@ -163,6 +210,7 @@ export function t(text) {
 
 export async function request(url, options = {}) {
   const response = await fetch(url, options);
+  if (response.status === 204) return null;
   let data;
   try {
     data = await response.json();

@@ -3,17 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>osu! Skill Lab</title>
-  <link rel="icon" href="/lab/assets/favicon.svg">
+  <title>Mattern</title>
+  <link rel="icon" href="/lab/assets/mattern.png">
   <link rel="stylesheet" href="/lab/assets/lab.css">
 </head>
 <body>
 <header>
-  <a class="brand" href="/lab">osu! Skill Lab</a>
+  <a class="brand" href="/lab">Mattern</a>
   <nav aria-label="Разделы каталога">
     <button id="maps-tab" aria-pressed="true">Карты</button>
-    <button id="browse-tab" aria-pressed="false">Обзор</button>
+    <button class="developer-only" id="browse-tab" aria-pressed="false">Обзор</button>
+    <button id="about-tab" aria-pressed="false">About</button>
+    <button id="settings-tab" aria-pressed="false">Настройки</button>
+    <button id="admin-tab" aria-pressed="false" hidden>Админ</button>
   </nav>
+  <div id="account-box">
+    <a class="button" id="login-link" href="/lab/auth/login" hidden>Войти через osu!</a>
+    <button id="profile-button" hidden><img id="profile-avatar" alt=""><span id="profile-name"></span></button>
+  </div>
   <button id="language">EN</button>
   <details id="import">
     <summary class="button">+ Добавить карту</summary>
@@ -25,7 +32,7 @@
   </details>
 </header>
 <main>
-  <div id="sync-strip" hidden>
+  <div id="sync-strip" class="developer-only" hidden>
     <span id="sync-state"></span>
     <button id="sync-refresh" hidden>Показать обновления</button>
     <strong id="sync-alert" role="alert"></strong>
@@ -37,14 +44,58 @@
       <table id="matrix" aria-label="По стилю и звёздам"></table>
     </div>
   </section>
+  <section id="about-page" class="page-panel" hidden>
+    <div class="about-hero">
+      <img src="/lab/assets/mattern.png" alt="Mattern">
+      <div>
+        <h1>Mattern</h1>
+        <p class="about-lead">Найди карты, которые подходят твоему стилю игры.</p>
+        <p>Mattern — независимый каталог для osu!standard. Он анализирует игровые паттерны и помогает находить карты для тренировки конкретных навыков.</p>
+        <button id="about-maps" class="primary">Перейти к картам</button>
+      </div>
+    </div>
+    <div class="about-grid">
+      <article><h2>Поиск по навыкам</h2><p>Комбинируй теги, звёзды и параметры карты. Цветные теги показывают её ведущие навыки.</p></article>
+      <article><h2>Предпросмотр</h2><p>Посмотри паттерны и изменения плотности прямо в каталоге, затем открой карту на osu!.</p></article>
+      <article><h2>Как работает классификация</h2><p>Теги вычисляются по геометрии, таймингам и нагрузке NoMod. Определения развиваются на основе проверок карт и отзывов игроков.</p></article>
+    </div>
+    <p class="muted">Mattern — проект сообщества, не связанный официально с osu!. Каталог использует публичные данные osu! и зеркала карт.</p>
+  </section>
+  <section id="settings-page" class="page-panel" hidden>
+    <h1>Настройки</h1>
+    <div class="settings-row">
+      <div><h2>Режим разработчика</h2><p class="muted">Показывать проценты тегов, состояние синхронизации, сведения об анализаторе и обзор по стилям.</p></div>
+      <input id="developer-mode" type="checkbox" aria-label="Режим разработчика" role="switch">
+    </div>
+    <div class="settings-row">
+      <div><h2>Аккаунт osu!</h2><p id="account-status" role="status" class="muted"></p><a id="settings-profile" target="_blank" rel="noopener noreferrer" hidden>Профиль osu!</a></div>
+      <a class="button" id="settings-login" href="/lab/auth/login" hidden>Войти через osu!</a><button id="logout" hidden>Выйти</button>
+    </div>
+  </section>
+  <section id="admin-page" class="page-panel" hidden>
+    <h1>Управление каталогом</h1>
+    <p id="admin-message" role="status" class="muted"></p>
+    <div class="settings-row">
+      <div><h2>Обработка карт</h2><p id="processing-status"></p><p class="muted">Пауза применяется после завершения текущей работы.</p></div>
+      <button id="processing-toggle" disabled></button>
+    </div>
+    <div class="admin-section"><h2>Архив data.ppy.sh</h2>
+      <div class="archive-info"><p id="archive-active"></p><p id="archive-latest"></p><p id="archive-issue" role="status"></p></div>
+      <div class="admin-actions"><button id="archive-scan">Найти свежий архив</button><button id="archive-retry" hidden>Повторить после отказа</button></div>
+    </div>
+    <div class="admin-section"><h2>Администраторы</h2><p class="muted">Пользователь должен хотя бы один раз войти через osu!.</p>
+      <form id="grant-admin"><input id="grant-id" type="number" min="1" max="1000000000000" required placeholder="osu! user ID" aria-label="osu! user ID"><button>Выдать права</button></form>
+      <div id="admin-users"></div><button id="more-users" hidden>Показать ещё</button>
+    </div>
+  </section>
   <div id="wallpaper"></div>
   <dialog id="popup"><button id="dismiss" aria-label="Закрыть">×</button></dialog>
   <div id="maps">
   <form id="filters">
-    <div class="intro"><h1>Каталог карт</h1><span>osu!standard · NoMod</span>
+    <div class="intro developer-only"><h1>Каталог карт</h1><span>osu!standard · NoMod</span>
       <span>v3</span>
     </div>
-    <p id="trial-help" class="muted">В поиске участвуют ведущие и вторичные теги. Цветом выделены ведущие. Проценты отражают нагрузку, у Consistency — долю ровных участков.</p>
+    <p id="trial-help" class="muted developer-only">В поиске участвуют ведущие и вторичные теги. Цветом выделены ведущие. Проценты отражают нагрузку, у Consistency — долю ровных участков.</p>
     <div class="query-line">
       <div class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
@@ -93,7 +144,7 @@
   </form>
   <div class="results">
     <p id="catalogue-status" role="status"></p>
-    <button id="browse-link">По стилю и звёздам ↗</button>
+    <button id="browse-link" class="developer-only">По стилю и звёздам ↗</button>
   </div>
   <section id="workspace" aria-label="Каталог">
     <article class="panel" id="card" aria-label="Выбранная сложность">

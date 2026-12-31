@@ -490,3 +490,48 @@ nav button[aria-pressed=true],#quick button[aria-pressed=true]:not(.excluded),#m
  #quick button {padding:3px 6px}
  #map-stats span {padding:3px 6px}
 }
+
+/* Public catalogue and account pages */
+body:not(.developer-mode) .developer-only { display:none !important; }
+.brand {font-size:24px;letter-spacing:-.7px;gap:8px}
+.brand::before {background:url(mattern.png) center/contain no-repeat;width:42px;height:42px}
+#account-box {margin-left:auto;display:flex;align-items:center;min-width:0}
+#language {margin-left:0}
+#login-link {background:#354a45}
+.waiting-icon {background:#241927 url(mattern.png) center/85% no-repeat;border-color:#ffc1d9;font-size:0}
+#profile-button {display:flex;align-items:center;gap:8px;max-width:180px;padding:4px 9px}
+#profile-avatar {width:30px;height:30px;object-fit:cover;border-radius:6px}
+#profile-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#import {margin-left:0}
+.page-panel {position:relative;max-width:920px;margin:32px auto;padding:30px;background:#1c2826f5;border:1px solid #53645d;border-radius:12px;box-shadow:0 12px 40px #0005}
+.page-panel h1 {margin-bottom:20px}
+.page-panel h2 {margin:0 0 7px;font-size:18px}
+.about-hero {display:grid;grid-template-columns:180px minmax(0,1fr);align-items:center;gap:28px;padding:12px 0 30px}
+.about-hero img {width:100%;height:auto}
+.about-hero h1 {font-size:42px;margin-bottom:8px}
+.about-hero p {margin-bottom:14px}
+.about-lead {font-size:21px;font-weight:800}
+.about-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:24px}
+.about-grid article {padding:16px;background:#2c3c39;border-radius:8px}
+.settings-row {display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 0;border-top:1px solid #50615a}
+#developer-mode {appearance:auto;accent-color:#51edc1;width:25px;height:25px;flex:none;cursor:pointer}
+#settings-profile {color:#81e7cd}
+.admin-section {border-top:1px solid #50615a;padding:20px 0}
+.admin-actions,#grant-admin {display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
+#grant-id {background:#354a45}
+#admin-users > div {display:flex;gap:10px;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #435650}
+body:not(.show-maps) #wallpaper {opacity:.12;pointer-events:none}
+@media(max-width:1000px){
+  header {flex-wrap:wrap}
+  #account-box {margin-left:auto}
+  header nav {width:100%;order:4;flex-wrap:wrap}
+  header nav button {flex:1;padding:6px 9px;font-size:14px}
+  .brand::before {width:34px;height:34px}
+  .brand {font-size:20px}
+  .page-panel {margin:16px 10px;padding:20px}
+  .about-hero {grid-template-columns:100px minmax(0,1fr);gap:15px}
+  .about-hero h1 {font-size:30px}
+  .about-lead {font-size:18px}
+  .about-grid {grid-template-columns:1fr}
+  .settings-row {align-items:flex-start}
+}
