@@ -172,6 +172,8 @@ h1 { font-size:clamp(26px,2.4vw,40px);font-weight:900; }
 .tag.primary { color:#201121;background:#ff85ba; }
 .tag.primary[data-family=streams]{background:#74e2ef;}
 .tag.primary[data-family=bursts]{background:#ffd07a;}
+.tag.primary[data-family=consistency]{background:#76efc5;}
+.tag.primary[data-family="anti aim"]{background:#d6b1ff;}
 button.tag:hover { outline:1px solid #fff9; }
 .tag.present { color:#c7c0c9; }
 #player { isolation:isolate;position:relative;display:flex;flex-direction:column; background:#100f20; }
@@ -386,7 +388,7 @@ nav button[aria-pressed=true],#quick button[aria-pressed=true]:not(.excluded),#m
 .ordering {width:100%;margin:0;gap:6px}
 .ordering label {flex:1;min-width:0;padding:0 6px}
 .ordering select {flex:1;min-width:0;font-size:13px}
-#weighted-help {font-size:12px}
+#weighted-help,#trial-help {font-size:12px}
 .results {margin:0;padding:4px 10px;background:#16211fd9}
 #catalogue-status,#list-summary {font-size:13px;font-weight:720}
 #library {padding:0;background:none;box-shadow:none;border:0}
@@ -482,7 +484,7 @@ nav button[aria-pressed=true],#quick button[aria-pressed=true]:not(.excluded),#m
 }
 @media(min-width:1001px) and (max-height:820px) {
  #filters {gap:4px;padding-block:6px}
- #weighted-help {font-size:12px}
+ #weighted-help,#trial-help {font-size:12px}
  #filters .search {height:35px}
  #filters .intro {display:flex}
  #quick button {padding:3px 6px}

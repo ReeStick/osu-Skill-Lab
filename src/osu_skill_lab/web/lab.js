@@ -57,15 +57,17 @@ const form = $("filters"), input = $("query"), picker = $("tag-picker");
 const picked = new Map(), ranges = [];
 const scopePicker = $("tag-scope");
 const mode = new URLSearchParams(location.search).get("scope");
-let scope = ["primary","any"].includes(mode) ? mode : "model";
+let scope = ["primary","any","trial"].includes(mode) ? mode : "model";
 function syncMode() {
   scopePicker.value = scope;
-  $("weighted-help").hidden = scope === "model";
+  $("weighted-help").hidden = scope === "model" || scope === "trial";
+  $("trial-help").hidden = scope !== "trial";
   $("help").querySelector("code").textContent = scope === "model"
     ? 'stars>=7 ar<10 tag="spaced streams" -tag=tech' : "stars>=5 tag=jumps -tag=streams";
 }
 syncMode();
 scopePicker.onchange = () => {
+  clearSelection();
   scope = scopePicker.value;
   const url = new URL(location.href);
   if (scope === "model") url.searchParams.delete("scope");
@@ -88,8 +90,14 @@ function weightedTags(items) {
     const label=scopeNames[item.role];
     const button=el("button",titleCase(item.tag)+" · "+percent(item.difficulty_share),"tag "+item.role);
     button.dataset.family=item.tag;
-    button.title=label+t(" · Эпизодов ")+item.episodes+t(" · Нот ")+(item.note_coverage*100).toFixed(1)+"%";
-    button.textContent=label+" · "+button.textContent;
+    if (scope==="trial") {
+      const metric=t(item.tag==="consistency" ? "Ровные участки" : "Доля нагрузки");
+      button.title=label+" · "+metric;
+      button.setAttribute("aria-label",button.title+" · "+button.textContent);
+    } else {
+      button.title=label+t(" · Эпизодов ")+item.episodes+t(" · Нот ")+(item.note_coverage*100).toFixed(1)+"%";
+      button.textContent=label+" · "+button.textContent;
+    }
     button.onclick=()=>{
       if (scope==="model" || (item.role!=="primary" && scope==="primary")) {
         scopePicker.value=item.role==="primary" ? "primary" : "any";
@@ -261,7 +269,8 @@ function starBadge(sr, label) {
 
 function populate(names) {
   for (const name of names) picker.add(new Option(titleCase(name),name));
-  for (const [id, list] of [["quick",quickTags.filter(n=>names.includes(n))],["all-tags",names]]) {
+  const quick=scope==="trial" ? ["consistency","anti aim","alternate","finger control","jumps","streams","bursts","tech"] : quickTags;
+  for (const [id, list] of [["quick",quick.filter(n=>names.includes(n))],["all-tags",names]]) {
     for (const name of list) {
       const button = el("button",titleCase(name));
       button.type = "button";
@@ -436,7 +445,7 @@ function renderMatrix({counts,rated_maps}) {
   const table = $("matrix");
   table.replaceChildren();
   $("scope").textContent = rated_maps
-    ? (scope==="model" ? t("Сложностей с прогнозом и SR · ") : scope==="primary" ? t("Ведущие паттерны · ") : t("Все вхождения · ")) + rated_maps.toLocaleString(locale) + t(". Выбери ячейку, чтобы открыть карты.")
+    ? (scope==="model" ? t("Сложностей с прогнозом и SR · ") : scope==="primary" ? t("Ведущие паттерны · ") : scope==="trial" ? t("Пробные навыки · ") : t("Все вхождения · ")) + rated_maps.toLocaleString(locale) + t(". Выбери ячейку, чтобы открыть карты.")
     : t("Пока нет карт с прогнозом и звёздами. Добавь карту или повтори импорт.");
   if (!rated_maps) return;
   const order = [...new Set([...quickTags,...Object.keys(counts)])].filter(name=>counts[name]?.some(Boolean));
@@ -626,7 +635,7 @@ async function selectMap(id, file = null, manual=false) {
   $("card-status").textContent=t("Загружаем карту…");
   $("preview-status").textContent=t("Готовим просмотр…");
   try {
-    const detail=await api("/analyses/"+id);
+    const detail=await api("/analyses/"+id+(scope==="trial" ? "?scope=trial" : ""));
     if (token!==selectionToken) return;
     selected=detail;
     renderDetail(detail);

@@ -1,5 +1,10 @@
 export const locale = localStorage.getItem("lab-language")==="en" ? "en" : "ru";
 const english = {
+  "v3 · Пробные навыки": "v3 · Trial skills",
+  "Только пересчитанные карты. Поиск включает ведущие и вторичные теги. Consistency показывает долю ровных участков, остальные проценты — долю нагрузки. Anti Aim отмечает неудобные движения вне Alternate.": "Recalculated maps only. Search includes primary and secondary tags. Consistency shows the share of steady sections. Other percentages show strain share. Anti Aim marks awkward movement outside Alternate.",
+  "Ровные участки": "Steady sections",
+  "Доля нагрузки": "Strain share",
+  "Пробные навыки · ": "Trial skills · ",
   "Карты": "Beatmaps",
   "Обзор": "Browse",
   "+ Добавить карту": "+ Add beatmap",
