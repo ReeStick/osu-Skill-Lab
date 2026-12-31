@@ -3,6 +3,7 @@ from typing import Annotated, cast
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
 from osu_skill_lab.api.analyses import _http_error
+from osu_skill_lab.api.dependencies import require_processing
 from osu_skill_lab.application.contracts import AnalysisRecord
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.service import (
@@ -23,6 +24,7 @@ def mirror_import_service(request: Request) -> MirrorImportService:
     "/hinamizawa/{beatmap_id}",
     response_model=AnalysisRecord,
     status_code=201,
+    dependencies=[Depends(require_processing)],
     responses={
         200: {"model": AnalysisRecord, "description": "Existing versioned result"},
         404: {"description": "Beatmap not found"},

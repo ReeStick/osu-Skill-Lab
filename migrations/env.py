@@ -8,6 +8,7 @@ from sqlalchemy import Connection, pool
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from osu_skill_lab.config import Settings
+from osu_skill_lab.infrastructure import account_models  # noqa: F401
 from osu_skill_lab.infrastructure.database import Base
 from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult  # noqa: F401
 from osu_skill_lab.infrastructure.job_models import (  # noqa: F401

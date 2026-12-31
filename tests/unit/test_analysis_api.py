@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from osu_skill_lab.analysis.features import ALGORITHM_VERSION, extract_basic_features
 from osu_skill_lab.analysis.parser import parse_osu
-from osu_skill_lab.api.dependencies import get_analysis_service
+from osu_skill_lab.api.dependencies import get_analysis_service, require_processing
 from osu_skill_lab.application.contracts import (
     AnalysisPage,
     AnalysisRecord,
@@ -105,6 +105,7 @@ async def client_for(service: FakeAnalysisService) -> AsyncIterator[httpx.AsyncC
     def override_service() -> AnalysisService:
         return cast(AnalysisService, service)
 
+    app.dependency_overrides[require_processing] = lambda: None
     app.dependency_overrides[get_analysis_service] = override_service
     async with (
         app.router.lifespan_context(app),

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     database_timeout_seconds: float = Field(default=3.0, gt=0, le=30)
     osu_client_id: int | None = Field(default=None, gt=0, le=10**12)
     osu_client_secret: SecretStr | None = Field(default=None, repr=False)
+    osu_redirect_uri: str | None = None
+    owner_osu_id: int | None = Field(default=None, gt=0, le=10**12)
     osu_timeout_seconds: float = Field(default=10.0, gt=0, le=30)
     osu_cache_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
     mirror_timeout_seconds: float = Field(default=20.0, gt=0, le=30)
@@ -45,7 +47,9 @@ class Settings(BaseSettings):
             raise ValueError("RABBITMQ_URL must be an amqp/amqps URL with a host")
         return value
 
-    @field_validator("osu_client_id", "osu_client_secret", mode="before")
+    @field_validator(
+        "osu_client_id", "osu_client_secret", "osu_redirect_uri", "owner_osu_id", mode="before"
+    )
     @classmethod
     def empty_credentials(cls, value: object) -> object:
         return None if value == "" else value
@@ -58,6 +62,27 @@ class Settings(BaseSettings):
             secret = self.osu_client_secret.get_secret_value()
             if not secret.strip() or len(secret) > 4096:
                 raise ValueError("OSU_CLIENT_SECRET must contain 1 to 4096 characters")
+        if self.osu_redirect_uri is not None:
+            from urllib.parse import urlsplit
+
+            url = urlsplit(self.osu_redirect_uri)
+            if (
+                url.scheme not in {"http", "https"}
+                or not url.hostname
+                or url.username
+                or url.password
+                or url.path != "/lab/auth/callback"
+                or url.query
+                or url.fragment
+                or (
+                    url.scheme != "https"
+                    and (
+                        self.environment == "production"
+                        or url.hostname not in {"localhost", "127.0.0.1"}
+                    )
+                )
+            ):
+                raise ValueError("Invalid OAuth callback URI")
         return self
 
     @field_validator("database_url")

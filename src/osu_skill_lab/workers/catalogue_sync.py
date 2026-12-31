@@ -27,6 +27,7 @@ from osu_skill_lab.infrastructure.catalogue_sync import (
 from osu_skill_lab.infrastructure.database import Database
 from osu_skill_lab.infrastructure.hinamizawa import HinamizawaClient
 from osu_skill_lab.infrastructure.job_models import CatalogueSync
+from osu_skill_lab.infrastructure.processing_control import wait_until_running
 from osu_skill_lab.infrastructure.provider_budget import PostgresMirrorBudget
 
 log = logging.getLogger(__name__)
@@ -56,6 +57,7 @@ async def discover(db: Database, api: HinamizawaClient, since: datetime) -> date
     page = 1
     visited = set()
     while True:
+        await wait_until_running(db)
         response = RankedPage.model_validate(await api.ranked_page(page))
         if response.page != page:
             raise ValueError("Unexpected search page")
@@ -74,6 +76,7 @@ async def discover(db: Database, api: HinamizawaClient, since: datetime) -> date
                     ids.append(item.id)
         for start in range(0, len(ids), 100):
             while True:
+                await wait_until_running(db)
                 try:
                     async with db.session() as session, session.begin():
                         count = await enqueue_new(session, ids[start : start + 100])
@@ -107,6 +110,7 @@ async def seed(db: Database, stream: BinaryIO, parallelism: int) -> None:
     loop = asyncio.get_running_loop()
     with ProcessPoolExecutor(max_workers=parallelism) as pool:
         while chunk := await asyncio.to_thread(list, islice(entries, 64)):
+            await wait_until_running(db)
             raw = {mid: b for mid, b in chunk if b"file format v14" in b[:40]}
             async with db.session() as session:
                 ids, valid = await seed_candidates(session, raw)
@@ -159,6 +163,7 @@ async def run(settings: Settings) -> None:
                 align_pipeline(checkpoint)
             while True:
                 try:
+                    await wait_until_running(db)
                     async with db.session() as session:
                         state = await session.get(CatalogueSync, 1)
                         assert state
@@ -168,7 +173,7 @@ async def run(settings: Settings) -> None:
                         issue = state.issue
                     if issue and "forbidden" in issue:
                         log.error("Access denied: %s. Paused until operator clears issue", issue)
-                        await asyncio.sleep(300)
+                        await asyncio.sleep(10)
                         continue
                     if not done:
                         # Keep the verified bytes through short DB outages rather than
@@ -186,7 +191,7 @@ async def run(settings: Settings) -> None:
                     now = datetime.now(UTC)
                     if checked and now < checked + timedelta(days=1):
                         await asyncio.sleep(
-                            min(600, (checked + timedelta(days=1) - now).total_seconds())
+                            min(10, (checked + timedelta(days=1) - now).total_seconds())
                         )
                         continue
                     high = await discover(db, api, cursor or ppy_archive.DATE)

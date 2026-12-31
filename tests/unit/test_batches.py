@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.api.batches import batch_service
+from osu_skill_lab.api.dependencies import require_processing
 from osu_skill_lab.application.batches import (
     BatchCapacityError,
     BatchConflict,
@@ -45,6 +46,7 @@ async def test_invalid_batch_never_reaches_persistence(body: dict[str, object]) 
     app = create_app(
         Settings(_env_file=None, database_url=SecretStr("postgresql+asyncpg://x@localhost/test"))
     )
+    app.dependency_overrides[require_processing] = lambda: None
     app.dependency_overrides[batch_service] = lambda: cast(BatchService, service)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -81,6 +83,7 @@ async def test_admission_failures_and_no_credentials_in_error(
     app = create_app(
         Settings(_env_file=None, database_url=SecretStr("postgresql+asyncpg://x@localhost/test"))
     )
+    app.dependency_overrides[require_processing] = lambda: None
     app.dependency_overrides[batch_service] = lambda: cast(BatchService, service)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -116,6 +119,7 @@ async def test_idempotency_header_is_required_uuid(key: str | None) -> None:
     app = create_app(
         Settings(_env_file=None, database_url=SecretStr("postgresql+asyncpg://x@localhost/test"))
     )
+    app.dependency_overrides[require_processing] = lambda: None
     app.dependency_overrides[batch_service] = lambda: cast(BatchService, service)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"

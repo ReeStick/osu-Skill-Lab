@@ -17,6 +17,7 @@ from osu_skill_lab.infrastructure import job_repository
 from osu_skill_lab.infrastructure.database import Database
 from osu_skill_lab.infrastructure.job_models import AnalysisJob, CatalogueSync
 from osu_skill_lab.infrastructure.job_repository import ClaimedJob
+from osu_skill_lab.infrastructure.processing_control import processing_paused, wait_until_running
 from osu_skill_lab.infrastructure.rabbitmq import RabbitBroker
 from osu_skill_lab.workers.runtime import WorkerRestartRequired as WorkerRestartRequired
 from osu_skill_lab.workers.runtime import consume_jobs
@@ -33,8 +34,13 @@ class ImportWorker:
         self.database, self.importer = database, importer
 
     async def process(self, item_id: int) -> None:
-        async with self.database.session() as session, session.begin():
-            job = await job_repository.claim(session, item_id)
+        while True:
+            await wait_until_running(self.database)
+            async with self.database.session() as session, session.begin():
+                if await processing_paused(session, lock=True):
+                    continue
+                job = await job_repository.claim(session, item_id)
+                break
         if job is None:
             return
         work = asyncio.create_task(self._execute(job))

@@ -5,6 +5,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
+from osu_skill_lab.api.dependencies import require_processing
 from osu_skill_lab.api.imports import mirror_import_service
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.sources import MirrorError
@@ -36,6 +37,7 @@ async def test_import_errors_expose_selected_contract(code: str, status: int) ->
     app = create_app(
         Settings(_env_file=None, database_url=SecretStr("postgresql+asyncpg://x@localhost/test"))
     )
+    app.dependency_overrides[require_processing] = lambda: None
     app.dependency_overrides[mirror_import_service] = lambda: cast(MirrorImportService, service)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -57,6 +59,7 @@ async def test_invalid_import_parameters_are_rejected_before_network(target: str
     app = create_app(
         Settings(_env_file=None, database_url=SecretStr("postgresql+asyncpg://x@localhost/test"))
     )
+    app.dependency_overrides[require_processing] = lambda: None
     app.dependency_overrides[mirror_import_service] = lambda: cast(MirrorImportService, service)
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
