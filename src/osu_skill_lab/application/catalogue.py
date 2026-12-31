@@ -15,7 +15,7 @@ from osu_skill_lab.analysis.pattern_candidates import Kind
 from osu_skill_lab.analysis.skill_profile import Role
 from osu_skill_lab.application.contracts import AnalysisRecord
 
-TagScope = Literal["model", "primary", "any"]
+TagScope = Literal["model", "primary", "any", "trial"]
 
 TAG_MIN_SR = 4.0
 LOW_SR_EXCEPTIONS = frozenset({"slider tech", "reading"})
@@ -105,8 +105,8 @@ class WeightedTag(BaseModel):
     tag: str
     role: Role
     difficulty_share: float
-    note_coverage: float
-    episodes: int
+    note_coverage: float | None
+    episodes: int | None
 
 
 class CatalogueRow(BaseModel):

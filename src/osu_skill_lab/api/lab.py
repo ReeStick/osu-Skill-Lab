@@ -58,8 +58,8 @@ async def catalogue(
 
 
 @router.get("/api/analyses/{analysis_id}")
-async def detail(analysis_id: AnalysisId, session: Session) -> MapDetail:
-    result = await catalogue_repository.detail(session, analysis_id)
+async def detail(analysis_id: AnalysisId, session: Session, scope: TagScope = "model") -> MapDetail:
+    result = await catalogue_repository.detail(session, analysis_id, scope)
     if result is None:
         raise HTTPException(404, detail="Analysis not found")
     return result

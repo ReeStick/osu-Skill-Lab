@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import Select, and_, exists, func, literal, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from osu_skill_lab.analysis import skill_trial
 from osu_skill_lab.analysis.classifier import FAMILIES, MODEL_ID, TAGS
 from osu_skill_lab.analysis.difficulty import DIFFICULTY_CONFIGURATION, canonical_sha256
 from osu_skill_lab.analysis.map_skills import SKILLS
@@ -28,6 +29,7 @@ from osu_skill_lab.application.catalogue import (
 )
 from osu_skill_lab.application.preparation import pipeline_identity
 from osu_skill_lab.application.segment_preparation import segment_configuration
+from osu_skill_lab.application.skill_profile import trial_model_id
 from osu_skill_lab.infrastructure import analysis_repository, segment_repository
 from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult
 from osu_skill_lab.infrastructure.job_models import CatalogueSync
@@ -71,7 +73,7 @@ def coverage_value(row: MapSkillCoverage) -> ClassifiedSkill:
     )
 
 
-def public_catalogue() -> Select[Any]:
+def public_catalogue(model_id: str = MODEL_ID) -> Select[Any]:
     algorithm, parser, configuration = pipeline_identity()
     current_config = canonical_sha256(segment_configuration())
     source_id = (
@@ -97,7 +99,7 @@ def public_catalogue() -> Select[Any]:
         .outerjoin(
             TagPrediction,
             and_(
-                TagPrediction.analysis_id == AnalysisResult.id, TagPrediction.model_id == MODEL_ID
+                TagPrediction.analysis_id == AnalysisResult.id, TagPrediction.model_id == model_id
             ),
         )
         .outerjoin(OsuBeatmapMatch, OsuBeatmapMatch.input_id == BeatmapInput.id)
@@ -149,11 +151,27 @@ async def sync_status(session: AsyncSession) -> SyncStatus:
     )
 
 
+def trial_tags(
+    names: list[str] | None, scores: list[float] | None, sr: float | None
+) -> list[WeightedTag] | None:
+    if names is None or scores is None:
+        return None
+    values = dict(zip(names, scores, strict=True))
+    roles = skill_trial.trial_roles(values)
+    visible = visible_predictions(names, sr) or []
+    return [
+        WeightedTag(
+            tag=k, role=roles[k], difficulty_share=values[k], note_coverage=None, episodes=None
+        )
+        for k in sorted(visible, key=lambda k: (roles[k] != "primary", -values[k], k))
+    ]
+
+
 async def styles(session: AsyncSession, scope: TagScope = "model") -> StyleOverview:
     # Each difficulty counts once per family, even if several subtypes match.
     rating = DifficultyResult.star_rating
     bucket = func.least(10, func.floor(rating))
-    if scope != "model":
+    if scope in ("primary", "any"):
         source = public_catalogue().where(rating >= 0, SegmentResult.id.is_not(None))
         total = await session.scalar(source.with_only_columns(func.count()))
         query = (
@@ -172,13 +190,14 @@ async def styles(session: AsyncSession, scope: TagScope = "model") -> StyleOverv
         ):
             cells[family_names[skill]][int(level)] = size
         return StyleOverview(counts=cells, rated_maps=total or 0)
+    trial = scope == "trial"
     statement = (
-        public_catalogue()
+        public_catalogue(trial_model_id() if trial else MODEL_ID)
         .with_only_columns(bucket, TagPrediction.tags, func.count())
         .where(rating >= 0, TagPrediction.analysis_id.is_not(None))
         .group_by(bucket, TagPrediction.tags)
     )
-    counts = {name: [0] * 11 for name in TAGS}
+    counts = {name: [0] * 11 for name in (skill_trial.TAGS if trial else TAGS)}
     parents: dict[str, set[str]] = {}
     for family, members in FAMILIES.items():
         for member in members:
@@ -187,7 +206,7 @@ async def styles(session: AsyncSession, scope: TagScope = "model") -> StyleOverv
     for level, tags, size in await session.execute(statement):
         total += size
         names = set(tags) if level >= TAG_MIN_SR else set(tags).intersection(LOW_SR_EXCEPTIONS)
-        for tag in tuple(names):
+        for tag in () if trial else tuple(names):
             if tag in parents:
                 names.update(parents[tag])
         for name in names.intersection(counts):
@@ -279,10 +298,22 @@ async def grouped_page(
     )
 
 
-async def set_leaders(session: AsyncSession, ids: set[int]) -> dict[int, list[str]]:
+async def set_leaders(
+    session: AsyncSession, ids: set[int], trial: bool = False
+) -> dict[int, list[str]]:
     if not ids:
         return {}
-    base, sid = with_set_id(public_catalogue())
+    base, sid = with_set_id(public_catalogue(trial_model_id() if trial else MODEL_ID))
+    if trial:
+        leaders: dict[int, set[str]] = {sid_: set() for sid_ in ids}
+        rows = base.with_only_columns(
+            sid, TagPrediction.tags, TagPrediction.scores, DifficultyResult.star_rating
+        ).where(sid.in_(ids), TagPrediction.analysis_id.is_not(None))
+        for key, names, scores, sr in await session.execute(rows):
+            leaders[key].update(
+                t.tag for t in trial_tags(names, scores, sr) or [] if t.role == "primary"
+            )
+        return {key: sorted(names) for key, names in leaders.items()}
     families = {kind: name for name, kind in ACTIVE.items()}
     query = (
         base.join(MapSkillCoverage, MapSkillCoverage.snapshot_id == SegmentResult.id)
@@ -302,7 +333,10 @@ async def set_leaders(session: AsyncSession, ids: set[int]) -> dict[int, list[st
 
 
 async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> CataloguePage:
-    base = public_catalogue()
+    trial = filters.scope == "trial"
+    base = public_catalogue(trial_model_id() if trial else MODEL_ID)
+    if trial:
+        base = base.where(TagPrediction.analysis_id.is_not(None))
     rating = DifficultyResult.star_rating
     eligible = or_(rating.is_(None), rating >= TAG_MIN_SR)
     words, bounds, query_tags = search_terms(filters.q)
@@ -328,14 +362,22 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
     }
     for key, op, value in bounds:
         base = base.where(comparisons[op](columns[key], value))
-    weighted = filters.scope != "model"
+    weighted = filters.scope in ("primary", "any")
     if weighted:
         # Missing measurements must not pass even a negative filter.
         base = base.where(SegmentResult.id.is_not(None))
     focus = None
     for raw in dict.fromkeys(filters.tag + query_tags):
         name = raw.removeprefix("-").lower()
-        if weighted:
+        if trial:
+            if name not in skill_trial.TAGS:
+                raise ValueError("Неизвестный тег")
+            match_tag = TagPrediction.tags.overlap([name])
+            if name not in LOW_SR_EXCEPTIONS:
+                match_tag = and_(eligible, match_tag)
+            if focus is None and not raw.startswith("-"):
+                focus = TagPrediction.scores[func.array_position(TagPrediction.tags, name)]
+        elif weighted:
             if name not in ACTIVE:
                 raise ValueError("Для этого тега пока нет расчёта сложности")
             match_rows = (
@@ -438,7 +480,10 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         .scalar_subquery()
     )
     statement = base.add_columns(
-        score, TagPrediction.tags, func.coalesce(OsuBeatmapMatch.beatmap_set_id, source_set)
+        score,
+        TagPrediction.tags,
+        func.coalesce(OsuBeatmapMatch.beatmap_set_id, source_set),
+        TagPrediction.scores if trial else literal(None),
     ).order_by(score.desc(), AnalysisResult.id.desc() if newest else AnalysisResult.id)
     hits = (
         await session.execute(statement if grouped else statement.limit(filters.limit + 1))
@@ -455,7 +500,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
     page = hits if grouped else hits[: filters.limit]
     if not grouped and len(hits) > filters.limit:
         next_cursor = f"{page[-1][6]}:{page[-1][0].id}"
-    snapshot_ids = [hit[4] for hit in page if hit[4] is not None]
+    snapshot_ids = [hit[4] for hit in page if hit[4] is not None and not trial]
     skills = await session.scalars(
         select(MapSkillCoverage)
         .where(
@@ -471,13 +516,15 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         if (item := weighted_value(skill)) is not None:
             profiles.setdefault(skill.snapshot_id, []).append(item)
     rows = []
-    for result, source, match, sr, snapshot_id, beatmap_id, _, predictions, set_id in page:
+    for result, source, match, sr, snapshot_id, beatmap_id, _, predictions, set_id, scores in page:
         restricted = sr is not None and sr < TAG_MIN_SR
         rows.append(
             CatalogueRow(
                 analysis_id=result.id,
-                predictions=visible_predictions(predictions, sr),
-                weighted_tags=([] if restricted else profiles.get(snapshot_id, []))
+                predictions=None if trial else visible_predictions(predictions, sr),
+                weighted_tags=trial_tags(predictions, scores, sr)
+                if trial
+                else ([] if restricted else profiles.get(snapshot_id, []))
                 if snapshot_id is not None
                 else None,
                 title=match.title if match else source.title,
@@ -489,7 +536,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
                 sr=sr,
                 ar=result.approach_rate,
                 od=result.overall_difficulty,
-                current=snapshot_id is not None,
+                current=trial or snapshot_id is not None,
                 tags=[] if restricted else tags.get(snapshot_id, []),
             )
         )
@@ -497,19 +544,21 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         rows=rows,
         catalogue_maps=total or 0,
         classified_maps=classified,
-        available_tags=tuple(ACTIVE) if weighted else TAGS,
-        covered_maps=covered or 0,
+        available_tags=skill_trial.TAGS if trial else tuple(ACTIVE) if weighted else TAGS,
+        covered_maps=(total if trial else covered) or 0,
         next_cursor=next_cursor,
         catalogue_sets=total_sets,
         set_leaders=await set_leaders(
-            session, {row.beatmap_set_id for row in rows if row.beatmap_set_id}
+            session, {row.beatmap_set_id for row in rows if row.beatmap_set_id}, trial
         )
         if grouped
         else {},
     )
 
 
-async def detail(session: AsyncSession, analysis_id: int) -> MapDetail | None:
+async def detail(
+    session: AsyncSession, analysis_id: int, scope: TagScope = "model"
+) -> MapDetail | None:
     record = await analysis_repository.get_analysis(session, analysis_id)
     if record is None:
         return None
@@ -561,6 +610,16 @@ async def detail(session: AsyncSession, analysis_id: int) -> MapDetail | None:
             TagPrediction.analysis_id == analysis_id, TagPrediction.model_id == MODEL_ID
         )
     )
+    if scope == "trial":
+        trial = await session.get(TagPrediction, (analysis_id, trial_model_id()))
+        return MapDetail(
+            sr=sr,
+            weighted_tags=trial_tags(trial.tags, trial.scores, sr) if trial else None,
+            predictions=None,
+            analysis=record,
+            current_identity=current_identity,
+            versions=versions,
+        )
     return MapDetail(
         sr=sr,
         weighted_tags=[]
