@@ -2,8 +2,7 @@
 
 - Основа и /lab — реализованы: v14 parser, PostgreSQL, versioned snapshots,
   batch import, поиск, объяснения и preview.
-- Основной поиск использует 58 тегов osu-beatmap-classifier / Scoutsu.
-  Пробный режим v3 для трёх семейств использует долю нагрузки.
+- Основной поиск использует 13 тегов v3 на пересчитанных сложностях.
   [План из 14 направлений и проверка](docs/experiments/weighted-roles.md).
   [Общий пик и 14 направлений](docs/experiments/weighted-35.md) доступны
   в CLI. Очищены прямые отметки EchoSu. Следующие этапы — оценка
