@@ -164,6 +164,41 @@ def aim_control(steps: Sequence[Step]) -> bool:
     return False
 
 
+def anti_aim(steps: Sequence[Step]) -> bool:
+    """A forced change of movement. A rhythm change alone is insufficient."""
+    if median(s.velocity for s in steps) < 12 or not aim_control(steps):
+        return False
+    turns = [abs(s.turn) for s in steps[1:] if s.turn is not None]
+    corrections = sum(
+        _ratio(a.distance, b.distance) >= 1.5
+        and abs(a.velocity - b.velocity) >= 0.35 * max(a.velocity, b.velocity)
+        for a, b in pairwise(steps)
+    )
+    return (
+        (len(turns) >= 2 and max(turns) >= 105 and max(turns) - min(turns) >= 70)
+        or corrections >= 2
+        or sum(s.slider_exit and s.velocity >= 12 for s in steps) >= 2
+    )
+
+
+def alternate_cadence(steps: Sequence[Step]) -> bool:
+    """Keep a sustained pulse or a recurring long/short figure."""
+    dt = [s.dt for s in steps]
+    typical = median(dt)
+    return sum(abs(t / typical - 1) <= 0.05 for t in dt) * 3 >= 2 * len(dt) or all(
+        abs(a / b - 1) <= 0.05 for a, b in zip(dt, dt[2:], strict=False)
+    )
+
+
+def trial_finger_control(steps: Sequence[Step]) -> bool:
+    dt = [s.dt for s in steps]
+    if sum(t <= 100 for t in dt) * 2 < len(dt):
+        return False
+    # Rhythm can corroborate an irregular phrase only under real tapping pressure.
+    changes = sum(_ratio(a, b) >= 1.5 for a, b in pairwise(dt))
+    return (finger_control(dt) and changes >= 3) or (changes >= 2 and rhythm(steps))
+
+
 def flow_aim(steps: Sequence[Step]) -> bool:
     turns = [s.turn for s in steps[1:] if s.turn is not None]
     distances = [s.distance for s in steps]
@@ -247,6 +282,8 @@ def measure(
     paths: tuple[VisualObject, ...],
     heads: tuple[HeadContext, ...],
     profile: StrainProfile,
+    *,
+    compact: bool = False,
 ) -> list[Evidence]:
     if game.mods or game.clock_rate != 1 or game.source_sha256 != beatmap.source_sha256:
         raise ValueError("Skill candidates require matching NoMod geometry")
@@ -281,6 +318,10 @@ def measure(
         )
     }
     hits: dict[str, list[tuple[int, int]]] = {k: [] for k in NAMES}
+
+    awkward: list[int] = []
+    if compact:
+        hits["anti aim"] = []
 
     def add(key: str, start: int, end: int) -> None:
         intervals = hits[key]
@@ -320,10 +361,14 @@ def measure(
             continue
         four = run[:4]
         dt = [s.dt for s in run]
-        if aim_control(four):
-            add("aim control", start, end)
-        if flow_aim(four):
-            add("flow aim", start, end)
+        if compact:
+            if anti_aim(four):
+                awkward.append(start)
+        else:
+            if aim_control(four):
+                add("aim control", start, end)
+            if flow_aim(four):
+                add("flow aim", start, end)
         if sum(s.precision for s in four) >= 3:
             add("precision", start, end)
         if speed(dt[:4]):
@@ -337,13 +382,24 @@ def measure(
         ):
             add("stamina", start, end)
         for length in range(4, min(8, len(run)) + 1):
-            if finger_control(dt[:length]):
-                add("finger control", start, start + length)
-            if rhythm(run[:length]):
-                add("rhythm", start, start + length)
+            if compact:
+                if trial_finger_control(run[:length]):
+                    add("finger control", start, start + length)
+            else:
+                if finger_control(dt[:length]):
+                    add("finger control", start, start + length)
+                if rhythm(run[:length]):
+                    add("rhythm", start, start + length)
         for length in range(7, len(run) + 1):
-            if alternate(run[:length]):
+            if alternate(run[:length]) and (not compact or alternate_cadence(run[:length])):
                 add("alternate", start, start + length)
+
+    # Assign Alternate first, then retain only intact five-head windows.
+    if compact:
+        reserved = {i for a, b in hits["alternate"] for i in range(a, b)}
+        for start in awkward:
+            if reserved.isdisjoint(range(start, start + 4)):
+                add("anti aim", start, start + 4)
 
     share = interval_shares(times, profile)
     result = []

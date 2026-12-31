@@ -3,7 +3,7 @@
 from dataclasses import asdict
 from pathlib import Path
 
-from osu_skill_lab.analysis import skill_candidates, tech_macro, visual_context
+from osu_skill_lab.analysis import skill_candidates, skill_trial, tech, tech_macro, visual_context
 from osu_skill_lab.analysis import skill_profile as sp
 from osu_skill_lab.analysis.difficulty import canonical_sha256
 from osu_skill_lab.analysis.gameplay import measure_gameplay
@@ -19,6 +19,22 @@ from osu_skill_lab.application.segment_preparation import segment_configuration
 from osu_skill_lab.infrastructure import reference_geometry as ref
 from osu_skill_lab.infrastructure.difficulty_engine import calculate_strain_profile
 from osu_skill_lab.infrastructure.reference_geometry import inspect_gameplay
+
+
+def trial_model_id() -> str:
+    return canonical_sha256(
+        dict(
+            segment=segment_configuration(),
+            profile=sp.VERSION,
+            candidates=skill_candidates.VERSION,
+            trial=skill_trial.VERSION,
+            tags=skill_trial.TAGS,
+            tech=tech.VERSION,
+            macro=tech_macro.VERSION,
+            rule=asdict(tech_macro.RULE),
+            visual=visual_context.VERSION,
+        )
+    ).hex()
 
 
 def inspect_skills(
@@ -110,4 +126,22 @@ def inspect_skills(
             "difficulty_share": macro.difficulty_share,
             "windows": macro.matching_windows,
         }
+        compact = skill_candidates.measure(
+            beatmap, gameplay, geom, paths, visual.heads, profile, compact=True
+        )
+        scores = {f.tag: f.difficulty_share for f in families}
+        scores.update({m.tag: m.difficulty_share for m in compact})
+        if macro.is_candidate:
+            scores["tech"] = macro.difficulty_share
+        steady = skill_trial.consistency(times, profile)
+        if steady and steady.qualifies:
+            scores["consistency"] = steady.steady_fraction
+        result["trial"] = dict(
+            model_id=trial_model_id(),
+            version=skill_trial.VERSION,
+            roles=skill_trial.trial_roles(scores),
+            scores=scores,
+            consistency=asdict(steady) if steady else None,
+            evidence=[asdict(m) for m in compact],
+        )
     return result
