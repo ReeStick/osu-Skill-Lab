@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 import math
 import time
 from collections import OrderedDict
@@ -88,6 +89,28 @@ class HinamizawaClient:
         await self.http.aclose()
         self._cache.clear()
         self._raw_attempts.clear()
+
+    async def ranked_page(self, page: int) -> dict[str, object]:
+        async with self._lock:
+            status, body, _ = await self._get(
+                "/v3/osu/beatmaps/search/v2",
+                maximum=8 * 1024 * 1024,
+                params={
+                    "mode": "0",
+                    "status": "ranked",
+                    "sort": "ranked_desc",
+                    "page": str(page),
+                    "limit": "50",
+                    "explicit": "show",
+                    "pp_enrichment": "false",
+                },
+            )
+        if status != 200:
+            raise MirrorError("discovery_http_error", f"Search returned {status}", retryable=True)
+        result = json.loads(body)
+        if not isinstance(result, dict):
+            raise ValueError("Invalid search page")
+        return result
 
     async def resolve_ids(self, ids: Sequence[int]) -> MirrorResolution:
         if (
@@ -265,6 +288,9 @@ class HinamizawaClient:
                     headers={"User-Agent": "osu-skill-lab/0.1.0", "Accept": "*/*"},
                     follow_redirects=False,
                 ) as response:
+                    if response.status_code in {401, 403}:
+                        await self._pause(3600)
+                        raise MirrorError("mirror_forbidden", "Access denied by Hinamizawa")
                     if response.status_code in {429, 503}:
                         delay = _retry_after(response.headers.get("Retry-After"))
                         await self._pause(delay)

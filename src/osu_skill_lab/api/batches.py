@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
+from osu_skill_lab.api.dependencies import require_processing
 from osu_skill_lab.application.batches import (
     BatchCapacityError,
     BatchConflict,
@@ -19,7 +20,9 @@ def batch_service(request: Request) -> BatchService:
     return cast(BatchService, request.app.state.batch_service)
 
 
-@router.post("", status_code=202, response_model=BatchView)
+@router.post(
+    "", status_code=202, response_model=BatchView, dependencies=[Depends(require_processing)]
+)
 async def submit_batch(
     body: BatchRequest,
     response: Response,

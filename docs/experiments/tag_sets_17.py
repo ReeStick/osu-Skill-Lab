@@ -38,8 +38,10 @@ DIGESTS = {
 }
 
 # Round 18 retired only the Tech slice. Keep round 17 immutable for replay.
-# The current registry covers both the 760 original sets and 20 new reserves.
+# The active validation and replacement panels are unchanged in round 19.
 CURRENT = QA / "tech18"
+REGISTRY = QA / "consistency19" / "assigned.json"
+REGISTRY_SHA = "a09affae8962daa1080e53c579145eaa12436f4fdd785c0fb917ec66ab2f3ca2"
 CURRENT_DIGESTS = {
     "validation": "59e9a46b33573e284823570c3c136949286eb21e477c2967368144c3d00555ab",
     "replacement": "b0242ea3e19276d52cd2a77409a85730d329fc98602aaf6cabe6f1e3e914bb07",
@@ -217,7 +219,7 @@ def registry(panels: dict[str, list[Entry]]) -> bytes:
 
 def check_external(batch: list[tuple[int, int, str]]) -> None:
     """Reject overlaps before inspecting an outside sample, e.g. tournament maps."""
-    keys = set(load(CURRENT / "assigned.json", CURRENT_DIGESTS["assigned"]))
+    keys = set(load(REGISTRY, REGISTRY_SHA))
     if any(keys & fingerprints(*item) for item in batch):
         raise ValueError("Batch overlaps assigned groups")
 
@@ -240,6 +242,7 @@ def build() -> None:
 
 def verify() -> None:
     # Verify closed files as opaque bytes. Never show individual IDs or labels.
+    checked(REGISTRY, REGISTRY_SHA)
     for role in DIGESTS:
         checked(OUT / f"{role}.json", DIGESTS[role])
     for role, expected in CURRENT_DIGESTS.items():
@@ -261,5 +264,5 @@ if __name__ == "__main__":
     if parser.parse_args().build:
         build()
     verify()
-    print("After round 18 | presence only | groups per role", sum(QUOTAS.values()), "|", QUOTAS)
+    print("After round 19 | presence only | groups per role", sum(QUOTAS.values()), "|", QUOTAS)
     print("Recommendation validation unavailable | no independent yes/no panel")

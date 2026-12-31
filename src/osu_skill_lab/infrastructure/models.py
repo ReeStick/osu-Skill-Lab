@@ -9,6 +9,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     LargeBinary,
     SmallInteger,
@@ -16,7 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from osu_skill_lab.infrastructure.database import Base
@@ -172,7 +173,7 @@ class BeatmapSource(Base):
             "metadata_schema_version",
             name="uq_beatmap_sources_observation",
         ),
-        CheckConstraint("provider = 'hinamizawa'", name="known_provider"),
+        CheckConstraint("provider IN ('hinamizawa', 'data.ppy.sh')", name="known_provider"),
         CheckConstraint(
             "requested_beatmap_id > 0 AND metadata_beatmap_set_id > 0", name="positive_ids"
         ),
@@ -193,3 +194,18 @@ class BeatmapSource(Base):
     file_source_layer: Mapped[str | None] = mapped_column(String(64))
     metadata_freshness: Mapped[str | None] = mapped_column(String(64))
     http_etag: Mapped[str | None] = mapped_column(String(512))
+
+
+class TagPrediction(Base):
+    __tablename__ = "tag_predictions"
+    __table_args__ = (
+        CheckConstraint("cardinality(tags) = cardinality(scores)", name="aligned_scores"),
+        Index("ix_tag_predictions_tags", "tags", postgresql_using="gin"),
+    )
+    analysis_id: Mapped[int] = mapped_column(ForeignKey("analysis_results.id"), primary_key=True)
+    model_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String(64)))
+    scores: Mapped[list[float]] = mapped_column(ARRAY(Float))
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

@@ -2,7 +2,7 @@ import asyncio
 import logging
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.preparation import full_pipeline_identity, pipeline_identity
@@ -15,8 +15,9 @@ from osu_skill_lab.application.service import (
 from osu_skill_lab.application.sources import MirrorError, SourceReceipt
 from osu_skill_lab.infrastructure import job_repository
 from osu_skill_lab.infrastructure.database import Database
-from osu_skill_lab.infrastructure.job_models import AnalysisJob
+from osu_skill_lab.infrastructure.job_models import AnalysisJob, CatalogueSync
 from osu_skill_lab.infrastructure.job_repository import ClaimedJob
+from osu_skill_lab.infrastructure.processing_control import processing_paused, wait_until_running
 from osu_skill_lab.infrastructure.rabbitmq import RabbitBroker
 from osu_skill_lab.workers.runtime import WorkerRestartRequired as WorkerRestartRequired
 from osu_skill_lab.workers.runtime import consume_jobs
@@ -33,8 +34,13 @@ class ImportWorker:
         self.database, self.importer = database, importer
 
     async def process(self, item_id: int) -> None:
-        async with self.database.session() as session, session.begin():
-            job = await job_repository.claim(session, item_id)
+        while True:
+            await wait_until_running(self.database)
+            async with self.database.session() as session, session.begin():
+                if await processing_paused(session, lock=True):
+                    continue
+                job = await job_repository.claim(session, item_id)
+                break
         if job is None:
             return
         work = asyncio.create_task(self._execute(job))
@@ -76,11 +82,17 @@ class ImportWorker:
 
     async def _execute(self, job: ClaimedJob) -> None:
         try:
-            available = [pipeline_identity(), full_pipeline_identity()]
+            available = {
+                pipeline_identity(),
+                full_pipeline_identity(),
+                full_pipeline_identity(classifier=False),
+            }
+            segment_jobs = {full_pipeline_identity(True, classifier=flag) for flag in (True, False)}
+            old_segments = {
+                full_pipeline_identity(True, legacy=True, classifier=flag) for flag in (True, False)
+            }
             if self.importer.analyses.segment_reference_dll is not None:
-                available.extend(
-                    [full_pipeline_identity(True), full_pipeline_identity(True, legacy=True)]
-                )
+                available.update(segment_jobs | old_segments)
             if job.identity not in available:
                 await self._fail(
                     job, "pipeline_version_mismatch", "Job requires a different pipeline"
@@ -98,12 +110,8 @@ class ImportWorker:
                 expected_sha256=job.expected_sha256,
                 before_analysis=pin,
                 include_difficulty=job.identity != pipeline_identity(),
-                include_segments=job.identity in available[2:],
-                **(
-                    {"legacy_segments": True}
-                    if job.identity == full_pipeline_identity(True, legacy=True)
-                    else {}
-                ),
+                include_segments=job.identity in segment_jobs | old_segments,
+                **({"legacy_segments": True} if job.identity in old_segments else {}),
             )
             async with self.database.session() as session, session.begin():
                 if await job_repository.pin_source(
@@ -115,6 +123,12 @@ class ImportWorker:
         except LeaseLost:
             return
         except MirrorError as exc:
+            if exc.code == "mirror_forbidden":
+                logger.error("Hinamizawa denied access (401/403)")
+                async with self.database.session() as session, session.begin():
+                    await session.execute(
+                        update(CatalogueSync).where(CatalogueSync.id == 1).values(issue=exc.code)
+                    )
             await self._fail(
                 job,
                 exc.code,

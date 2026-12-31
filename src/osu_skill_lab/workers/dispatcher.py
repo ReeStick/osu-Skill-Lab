@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from osu_skill_lab.infrastructure import job_repository
 from osu_skill_lab.infrastructure.database import Database
 from osu_skill_lab.infrastructure.job_models import AnalysisJob
+from osu_skill_lab.infrastructure.processing_control import processing_paused
 from osu_skill_lab.infrastructure.rabbitmq import RabbitBroker
 
 logger = logging.getLogger(__name__)
@@ -19,6 +20,8 @@ async def dispatch_once(database: Database, broker: RabbitBroker, *, limit: int 
     # A short transaction per notification avoids locking a whole batch over the network.
     for _ in range(limit):
         async with database.session() as session, session.begin():
+            if await processing_paused(session, lock=True):
+                return sent
             row = await session.scalar(
                 select(AnalysisJob)
                 .where(

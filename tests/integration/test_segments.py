@@ -8,7 +8,7 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, func, select
+from sqlalchemy import Connection, func, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from osu_skill_lab.analysis import map_skills
@@ -17,6 +17,7 @@ from osu_skill_lab.application.preparation import PreparedAnalysis, prepare_anal
 from osu_skill_lab.application.segment_preparation import segment_configuration, segment_identity
 from osu_skill_lab.config import Settings
 from osu_skill_lab.infrastructure.analysis_repository import save_analysis
+from osu_skill_lab.infrastructure.difficulty_models import DifficultyResult
 from osu_skill_lab.infrastructure.osu_repository import save_match
 from osu_skill_lab.infrastructure.segment_models import (
     SegmentCandidate,
@@ -98,6 +99,15 @@ async def test_upload_search_same_window_and_timeline(
                         now,
                     ),
                 )
+            low = (
+                await client.get("/lab/api/catalogue", params={"scope": "primary", "group": "set"})
+            ).json()
+            assert low["set_leaders"] == {"456": []} and low["rows"][0]["weighted_tags"] == []
+            assert not (await client.get("/lab/api/catalogue?scope=primary&tag=streams")).json()[
+                "rows"
+            ]
+            async with sessions() as session, session.begin():
+                await session.execute(update(DifficultyResult).values(star_rating=4))
             page = (
                 await client.get(
                     "/lab/api/catalogue",
@@ -110,6 +120,22 @@ async def test_upload_search_same_window_and_timeline(
                 )
             ).json()
             assert page["covered_maps"] == 1
+            url = "/lab/api/catalogue"
+            lead = (
+                await client.get(url, params={"q": "tag=streams stars>=0", "scope": "primary"})
+            ).json()
+            assert lead["rows"][0]["weighted_tags"][0]["role"] == "primary"
+            assert lead["available_tags"] == ["jumps", "streams", "bursts"]
+            for scope, n in [("primary", 0), ("any", 1)]:
+                data_page = (await client.get(url, params={"scope": scope, "tag": "jumps"})).json()
+                assert data_page["catalogue_maps"] == len(data_page["rows"]) == n
+                overview = (await client.get("/lab/api/styles", params={"scope": scope})).json()
+                assert sum(overview["counts"]["jumps"]) == n
+                assert sum(overview["counts"]["streams"]) == 1
+                excluded = (
+                    await client.get(url, params={"scope": scope, "q": "-tag=jumps"})
+                ).json()
+                assert excluded["catalogue_maps"] == 1 - n
             assert page["rows"][0]["analysis_id"] == analysis_id
             assert page["rows"][0]["sr"] is not None
             assert {s["skill"] for s in page["rows"][0]["tags"]} == {"stream"}
@@ -258,6 +284,7 @@ async def test_reclassify_stored_measurements_preserves_history(
         await connection.run_sync(replay_tag_migration)
     async with sessions() as session, session.begin():
         await save_analysis(session, prepared)
+        await session.execute(update(DifficultyResult).values(star_rating=4))
     app = create_app(database_settings.model_copy(update={"segment_reference_dll": reference}))
     async with app.router.lifespan_context(app):
         app.state.database.session_factory.configure(bind=migrated_engine)
@@ -289,3 +316,74 @@ async def test_reclassify_stored_measurements_preserves_history(
                 )
                 == 1
             )
+
+
+async def test_set_leaders_ignore_search_and_paging(
+    migrated_engine: AsyncEngine, reference: Path
+) -> None:
+    from osu_skill_lab.application.catalogue import CatalogueFilters
+    from osu_skill_lab.infrastructure.catalogue_repository import catalogue
+    from osu_skill_lab.infrastructure.segment_models import MapSkillCoverage
+
+    now = datetime.now(UTC)
+    async with async_sessionmaker(migrated_engine)() as session, session.begin():
+        for mid, sid, stars in [(1, 101, 5.0), (2, 101, 6.0), (3, 102, 6.0), (4, 103, 7.0)]:
+            data = input_map() + b"\n" * mid
+            prepared = prepare_analysis(data, True, reference)
+            assert isinstance(prepared, PreparedAnalysis)
+            record = (await save_analysis(session, prepared)).record
+            key = record.beatmap.input_id
+            await save_match(
+                session,
+                key,
+                OsuMetadata(
+                    mid,
+                    sid,
+                    record.beatmap.md5,
+                    "Song",
+                    "A",
+                    "B",
+                    7,
+                    f"Diff{mid}",
+                    "ranked",
+                    now,
+                    now,
+                ),
+            )
+            await session.execute(
+                update(DifficultyResult)
+                .where(DifficultyResult.input_id == key)
+                .values(star_rating=stars)
+            )
+            if mid == 1:
+                snapshot = await session.scalar(
+                    select(SegmentResult.id).where(SegmentResult.input_id == key)
+                )
+                await session.execute(
+                    update(MapSkillCoverage)
+                    .where(MapSkillCoverage.snapshot_id == snapshot)
+                    .values(is_main=MapSkillCoverage.skill == "jump")
+                )
+        found = await catalogue(session, CatalogueFilters(group="set", q="Diff2 stars>=6"))
+        assert len(found.rows) == 1 and found.set_leaders == {101: ["jumps", "streams"]}
+        assert found.rows[0].beatmap_id == 2
+        for order in ["stars_desc", "stars_asc", "recent"]:
+            cursor = None
+            seen: list[int | None] = []
+            while True:
+                result = await catalogue(
+                    session,
+                    CatalogueFilters.model_validate(
+                        dict(group="set", sort=order, limit=1, cursor=cursor)
+                    ),
+                )
+                assert result.catalogue_sets == 3 and result.catalogue_maps == 4
+                sets = {r.beatmap_set_id for r in result.rows}
+                assert len(sets) == 1 and not sets.intersection(seen)
+                seen.extend(sets)
+                if sets == {101}:
+                    assert len(result.rows) == 2
+                cursor = result.next_cursor
+                if not cursor:
+                    break
+            assert len(seen) == 3

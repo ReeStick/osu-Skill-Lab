@@ -27,7 +27,7 @@ class AnalysisBatch(Base):
     __table_args__ = (
         CheckConstraint("octet_length(request_sha256) = 32", name="request_hash_length"),
         CheckConstraint("octet_length(configuration_sha256) = 32", name="config_hash_length"),
-        CheckConstraint("provider = 'hinamizawa'", name="known_provider"),
+        CheckConstraint("provider IN ('hinamizawa', 'data.ppy.sh')", name="known_provider"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
@@ -72,7 +72,7 @@ class AnalysisJob(Base):
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     batch_id: Mapped[UUID] = mapped_column(ForeignKey("analysis_batches.id", ondelete="RESTRICT"))
     position: Mapped[int] = mapped_column(Integer)
-    beatmap_id: Mapped[int] = mapped_column(BigInteger)
+    beatmap_id: Mapped[int] = mapped_column(BigInteger, index=True)
     expected_sha256: Mapped[bytes | None] = mapped_column(LargeBinary)
     observed_sha256: Mapped[bytes | None] = mapped_column(LargeBinary)
     status: Mapped[str] = mapped_column(String(16), default="queued")
@@ -98,3 +98,18 @@ class ProviderBudget(Base):
     provider: Mapped[str] = mapped_column(String(32), primary_key=True)
     next_request_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     blocked_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CatalogueSync(Base):
+    __tablename__ = "catalogue_sync"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    pipeline: Mapped[str | None] = mapped_column(String(196))
+    archive: Mapped[str] = mapped_column(String(80))
+    archive_sha256: Mapped[bytes | None] = mapped_column(LargeBinary)
+    imported: Mapped[int] = mapped_column(Integer, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, default=0)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ranked_cursor: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    issue: Mapped[str | None] = mapped_column(String(64))

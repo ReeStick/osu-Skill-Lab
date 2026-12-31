@@ -1,5 +1,206 @@
 # Devlog
 
+- 31.12, пользовательский Mattern. Лого из предоставленного PNG,
+  публичные карты, настройки режима разработчика, About, osu! OAuth и
+  админка. В прототипе проверили, что роль в cookie остаётся устаревшей
+  при назначении или отзыве, а серверная сессия с проверкой роли в PostgreSQL
+  отражает изменение сразу. Cookie с подписью проще по числу запросов,
+  серверная сессия позволяет отзывать доступ и сохранять роли после рестарта.
+  Для обработки проверены постоянный флаг БД и ожидание без удержания
+  транзакции. Флаг в памяти проще, но изолирован между API, sync и worker.
+  Миграция 0018, роли по подтверждённому osu! ID и локальный callback.
+  Пауза проверена на очереди и ручном импорте, архивный поиск по реальному
+  индексу нашёл 2026_12_01_osu_files. Новый архив требует проверки размера
+  и SHA-256 перед включением в импорт. У OAuth проверены переход на
+  официальную страницу, state, повтор callback, сессии, CSRF, 401/403,
+  назначение и отзыв прав на тестовых профилях. Реальный вход владельца
+  предстоит подтвердить. На drop dead пользователь видит названия тегов,
+  в режиме разработчика — их проценты. Охват 259 карт.
+  Команды: `docker compose build api`, `docker compose up -d --wait --no-build api sync dispatcher worker`,
+  `node tests/web/catalogue-browser.cjs`, `python -m pytest -q`.
+  Браузерный smoke на локальном API и тестовой админке, RU/EN и мобильный
+  экран прошли. Скриншоты в .tools/lab-qa: before-mattern.png,
+  mattern-public.png, mattern-developer.png, mattern-about.png,
+  mattern-settings.png, mattern-admin-test.png. Ruff, mypy и полный прогон
+  на изолированной PostgreSQL 17 с одним CPU — 585 passed, 7 skipped
+  (RabbitMQ). В промежуточных прогонах наблюдались скачки времени
+  доставки. Для теста паузы установлены фиксированные прошедшие времена.
+
+- 31.12, [критерии ведущих тегов](../experiments/compact-38.md). compact-skills/3,
+  259 карт из 239 сетов. Ведущий Stamina на 63 из прежних 258 вместо 150,
+  Consistency на 11 вместо 121. У Epiphany 84,09% ровных блоков и ведущий
+  Consistency, у drop dead 82,5% и вторичный. Сверены поиск, карточки и обзор.
+  `python docs/experiments/compact_38.py --store` добавил 259 карт, повтор 0.
+  `docker compose build api`, `docker compose up -d --wait --no-deps --no-build api`,
+  `node tests/web/catalogue-browser.cjs`, Chrome на /lab, Ruff и mypy прошли.
+  Превью после временного 429 вернуло 200. Скриншоты before38.png, after38.png,
+  ready38.png в .tools/lab-qa. На общей тестовой базе нестабильны проверки
+  retry_wait и pacing. На отдельной PostgreSQL 17 с одним CPU и двумя
+  reference DLL `python -m pytest -q` дал 583 passed, 7 skipped (RabbitMQ).
+  Дальше проверить рост Speed, Bursts и пропуски Alternate на новых примерах.
+
+- 31.12, /lab использует только compact-skills/2. Доступны 13 тегов на 258
+  сложностях. В поиске drop dead раньше были две сложности с прогнозами,
+  теперь одна с Consistency 82,5%. Сортировка по SR оставляет Symphony of a
+  Dying Star двумя отдельными строками, Weekly Shonen Bye-Bye объединяется.
+  Проверки `node tests/web/catalogue-browser.cjs` (включая стык страниц),
+  Chrome на локальном API и `pytest -q tests/unit/test_skill_trial.py` (5).
+  Полный пересчёт каталога и автоматическое заполнение v3 ещё предстоят.
+
+- 31.12, [пробные навыки и 20 ответов](../experiments/compact-36.md).
+  Пересчитаны 258/258 карт, 238 мапсетов. Отдельная модель для
+  `/lab?scope=trial` без миграций. На 112 ответах шести общих тегов
+  macro-F0.5 43,29% → 44,55%. В drop dead #5778098 доля ровных блоков
+  82,5%. В Override #4647925 пропущен неудобный аим. Дальше проверять
+  разграничение и избыточные рекомендации на новых примерах.
+  Docker Compose пересобран, все шесть сервисов healthy. На основном
+  хосте 122 676 карт, 1 339 с прежними сегментами. В Chrome проверены
+  RU/EN, десктоп 1600×910 и мобильная карточка 390×844, обзор, фильтры
+  и предпросмотр после 429. Файлы beforeExample.png, afterReady.png
+  и mobile.png в .tools/lab-qa/trial36. В общей тестовой БД наблюдались
+  скачки времени и нестабильные проверки очереди. Повторный полный
+  `python -m pytest -q` на отдельной PostgreSQL 17 lab_test с одним
+  выделенным CPU и обеими reference DLL дал 574 passed, 7 skipped
+  (реальный RabbitMQ). Ruff и mypy прошли.
+
+- 31.12, [нагрузка и 14 навыков](../experiments/weighted-35.md). В CLI
+  training-profile/2 показывает повторный выбор без общего пика,
+  skill-candidates/1 добавляет пробные роли. Очищено 2 121 прямое
+  назначение на 1 237 сложностях. В отдельном прогоне 238/238 из
+  data.ppy.sh за 86,7 с после чтения архива. Тест присутствия 141/152.
+  На старых 32 ответах macro-F0.5 трёх тегов 68,52 → 72,79% за счёт
+  Random #3992308. На 92 картах минимум четыре пробных лидера.
+  Оставили прежние 1 339/122 668 в /lab до независимой оценки.
+  Полный pytest с PostgreSQL и OSU_REFERENCE_DLL дал 561 passed,
+  11 skipped (RabbitMQ и OSU_CURRENT_REFERENCE_DLL). После добавления
+  граничных случаев 26 целевых тестов прошли. Ruff и mypy прошли,
+  Chrome проверил форму отзывов на 390 px.
+
+- 30.12, [v3 и EchoSu](../experiments/weighted-34.md). На 1 000 новых
+  сложностях из data.ppy.sh получены 1 000 проверенных снимков, всего
+  1 339/122 668. Поиск и обзор совпали, ведущие/все Jumps 592/1 112,
+  Streams 207/472, Bursts 527/1 043. Внешние 60 ручных отметок дали 59
+  совпадений по присутствию во всех трёх вариантах. Граница 10 в /lab.
+  Подготовлена форма на 24 карты. Оценок пригодности ещё нет.
+  В запросе Karakuri stars>=5 Pierrot ar>=8 четыре движения обеих границ
+  давали семь пробелов перед условием, теперь замена на месте.
+  Скриншоты .tools/space-before.png и space-after.png.
+  pytest по skill_profile, skill_patterns, skill_difficulty, segments,
+  tag_search с lab_test и OSU_REFERENCE_DLL — 53 passed. Ruff check,
+  format --check и mypy src прошли. Сверены три варианта с прототипом
+  на 60 тренировочных картах. node --test tests/web/*.test.mjs — 4 passed,
+  catalogue-browser.cjs с фикстурой и на локальном API прошёл. В браузере
+  проверены сохранение и выгрузка ответов формы. Пересобран сервис api.
+
+- 30.12, селектор /lab с диапазоном SR и RU/EN. На 20 мапсетах
+  оказалось 101 сложность с перемешанным SR. Для группировки по звёздам
+  взяты отдельные карты в порядке SR, заголовок продолжается при подгрузке.
+  По умолчанию от 4★ доступны 67 067 из 122 668 карт в 28 084 мапсетах.
+  CENSORED!! раньше показывал семь сложностей, теперь четыре.
+  Запрос `CENSORED!! stars>=0` возвращает все семь. Скриншоты в .tools
+  до censored-sets.png, после selection33.png, stars33.png (HR + DT),
+  mobile33.png и popup33.png. Моды меняют только приблизительный просмотр.
+  На ширине до 1000 px открытие карточки не запросило файл .osu.
+  Проверены `node --test tests/web/*.test.mjs` (4 passed),
+  `node tests/web/catalogue-browser.cjs` и локальный Playwright
+  `node .tools/check33.cjs` на пересобранном api. Изменений API и БД нет.
+
+- 30.12, список мапсетов справа на /lab. В Karakuri Pierrot вместо пяти
+  карточек одна раскрытая группа с пятью сложностями и общим предпросмотром.
+  У Wanpachi's Hard #3981185 (3,63★) скрыты четыре тега, расчёт сохранён.
+  Снимки в .tools/before-karakuri.png, karakuri-sets.png, censored-sets.png,
+  mobile-sets.png. В каталоге 30 706 мапсетов и 122 668 карт,
+  122 572 с прогнозом. Сверены все 339 расчётов v3 в 333 мапсетах.
+  Для CENSORED!! #489566 в scope=primary с tag=jumps остаётся EXH*UST!!
+  из семи сложностей. В заголовке по-прежнему Bursts, Jumps, Streams.
+  В поиске и обзоре ниже 4★ только 68 Slider Tech, Reading в модели нет.
+  Пагинация по мапсетам, sort и set_leaders добавлены без миграций.
+  Лимит загрузки .osu (429) обрабатывается по Retry-After, в памяти вкладки
+  до шести проверенных файлов. На живой проверке отказов 401/403 не было.
+  `pytest -q` на PostgreSQL lab_test с OSU_REFERENCE_DLL дал 553 passed,
+  11 skipped (тестовый RabbitMQ и OSU_CURRENT_REFERENCE_DLL не заданы).
+  Ruff check и format --check, mypy src, `node --test tests/web/*.test.mjs`
+  (4 passed), `node tests/web/catalogue-browser.cjs` с фикстурой и на
+  локальном API прошли. Проверены окна от 320 до 1920 px. Обновлён только api
+  через `docker compose build api` и `docker compose up -d --no-deps --no-build --wait api`.
+
+- 30.12, [ведущие паттерны](../experiments/weighted-roles.md).
+  На 339 из 122 668 публичных карт готовы снимки v3. Без массового пересчёта.
+  На State Of Mind #1746034 запрос State Of Mind stars>=7 tag=jumps
+  раньше выводил 9 тегов, теперь в пробном режиме один Jumps 93,93%.
+  Bursts 0,74% в деталях. Снимки .tools/before-DH.png и after-DH.png.
+  Проверены все страницы поиска и суммы по SR в обоих режимах без дублей.
+  Jumps 120/245, Streams 71/158, Bursts 108/244 (лидеры/вхождения).
+  pytest -q на lab_test с OSU_REFERENCE_DLL 549 passed, 11 skipped
+  (тестовый RabbitMQ и OSU_CURRENT_REFERENCE_DLL), затем тесты профиля
+  с тремя новыми граничными случаями 6 passed. Ruff, mypy src,
+  node --test tests/web/*.test.mjs, catalogue-browser.cjs и Chrome на
+  локальном API прошли. docker compose build api и up --wait api.
+
+- 30.12, фоновый каталог. В пробе с 100 ID на 100 тыс. ключей PostgreSQL
+  вернул те же 51 совпадение за 10,6 мс одним запросом против 48,3 мс
+  по одному ID. Пакеты требуют собрать ID страницы, зато сокращают обмен.
+  На рабочей БД с проверкой готовности 100 известных ID заняли 29 мс.
+  Уникальность записей дополнена проверкой SHA-256 до CPU. Два сервиса
+  одновременно обработали один файл за один запуск CPU. С другой версией
+  модели в тесте сохранены оба прогноза. Миграции 0016 и 0017.
+  Из 241 875 элементов архива 01.12 принято 121 893, остальные пропущены.
+  В очереди Hinamizawa суммарно 688 успешных и 57 unsupported_version.
+  Каталог 122 668, прогнозы 122 572, в сводке с SR 122 473.
+  Поиск stars>=7 на демобазе давал 9 карт, на рабочей 4 761, в том числе
+  Discorded #6022750 (7,07★). Снимки .tools/before25.png, after25.png,
+  browse25.png. Сводка после группировки комбинаций тегов заняла 0,83 с
+  вместо HTTP 500 при лимите 3 с. Лимит API в Compose увеличен до 12 с.
+  pytest -q на lab_test 521 passed, 36 skipped (.NET и отдельная RabbitMQ).
+  После усиления теста смены модели повторно 3 passed. Ruff, mypy src,
+  node --test tests/web/*.test.mjs (4), catalogue-browser.cjs, браузер на
+  рабочей базе, docker compose build api и up --wait прошли. Цикл за сутки
+  проверен на имитации, первая реальная сверка завершена. 401/403 не было.
+
+- 30.12, оформление /lab по мотивам osucatalog. Для Jumps от 5★
+  вместо списка с пустой боковой панелью показана сетка. При ширине
+  1440 px на пробных карточках с 12 тегами три колонки оставляли больше
+  места для тегов, четыре вмещали больше карт. После смены шрифта Nunito
+  (@fontsource-variable/nunito 6.0.1, OFL) на мобильном примере Fusyoku
+  видны все 12 тегов в четыре строки. Снимки на тестовых данных в .tools
+  (before23, after23, browse23, expanded23, mobile23.png).
+  Сводка по всем публичным сложностям с текущими SR и прогнозом. Числа
+  рабочего каталога не измеряли. На PostgreSQL 17 проверены границы 6.999,
+  7 и 11.2★, два подтипа на одной карте и сверка с выдачей.
+  pytest tests/integration/test_tag_search.py tests/unit/test_classifier_search.py
+  прошёл 3/3, миграции также проверены. Ruff и mypy прошли. node --test
+  tests/web/*.test.mjs прошёл 4/4. node tests/web/catalogue-browser.cjs
+  проверил фильтры, переход из обзора, теги и предпросмотр на 1440 и 390 px.
+
+- 30.12, классификатор и поиск. Встроены признаки v2 (4183f26), пять ONNX
+  Scoutsu (0a3453c) и 58 тегов. Миграция 0015 хранит прогнозы по анализу
+  и SHA-256 версии. На Slomana 4522470 (SHA-256 из пробы 21) получены Aim,
+  Aim Consistency, Cross Screen Jumps, Large Jumps и Triples. Точный Jumps
+  отсутствует, фильтр семейства включает оба подтипа. Охват рабочей БД не
+  измеряли, повторного импорта не было. На тестовой Axis вместо Jumps 90%
+  показаны теги из тестового ответа. Снимки в .tools/before22.png и after22.png.
+  uv sync --locked и uv build --wheel прошли. В тестовой PostgreSQL 17
+  python -m pytest дал 514 passed, 36 skipped (RabbitMQ и .NET reference).
+  Ruff и mypy для src и новых тестов прошли. node --test tests/web/*.test.mjs
+  дал 4/4. node tests/web/catalogue-browser.cjs прошёл на 1440 и 390 px.
+
+- 30.12, [Scoutsu](../experiments/scoutsu-21.md). На 30 из 40 тестовых
+  сложностей сравнили точный тег и семейство. Slomana нашлась по Large
+  Jumps. Recall Jumps вырос с 0/15 до 15/15, Streams с 11/15 до 13/15.
+  Команды и ограничения в отчёте. Валидацию и /lab не меняли.
+
+- 29.12, [Consistency](../tags/consistency.md), этап 0. Локальные
+  `consistency19_draw.py` и `consistency19_pack.py` подготовили восемь
+  примеров v14 NoMod по пулам OWC, seed 19291226. Увеличили допустимый
+  интервал просмотра с 500 до 1500 мс для всех карт, поскольку в одной
+  трети не нашлось окна. На Dream показаны 0:45, 2:01 и 3:05.
+  `python docs/experiments/consistency_19.py` сверил индекс из 788 групп
+  и охват третей 17/24 против 24/24. `node .tools/consistency19_smoke.mjs`
+  проверил форму, сохранение и частичный экспорт на 390 и 1150 px.
+  Коллекция .osdb прочитана обратно. `pytest -q` для test_tag_sets_17,
+  test_skill_quality и test_skill_difficulty дал 16 passed.
+  Прогнозов нет, валидация закрыта, /lab без изменений (339 карт).
+
 - 29.12, [ход анализа тегов](../tag-analysis.md). Связали игровые
   гипотезы владельца с кодом, контрпримерами и результатами 10–18.
   Показано, почему поиск пропускает Streams на 925812 и чем отличаются

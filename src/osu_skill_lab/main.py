@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from osu_skill_lab.api.accounts import router as accounts_router
 from osu_skill_lab.api.analyses import router as analyses_router
 from osu_skill_lab.api.batches import router as batches_router
 from osu_skill_lab.api.health import router as health_router
@@ -73,7 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     await database.close()
 
     app = FastAPI(
-        title="osu! Skill Lab",
+        title="Mattern",
         version="0.1.0",
         description="Versioned osu!standard measurements with compact persisted results.",
         lifespan=lifespan,
@@ -85,5 +86,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(imports_router)
     app.include_router(batches_router)
     app.include_router(lab_router)
+    app.include_router(accounts_router)
     app.mount("/lab/assets", StaticFiles(directory=ASSETS, check_dir=False), name="lab-assets")
     return app

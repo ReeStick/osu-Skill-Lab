@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import logging
 from collections.abc import AsyncIterable
 from concurrent.futures import Executor
@@ -7,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from asyncpg import PostgresError
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from osu_skill_lab.analysis.models import ParserLimits
@@ -19,6 +21,7 @@ from osu_skill_lab.application.preparation import (
 from osu_skill_lab.application.sources import SourceReceipt
 from osu_skill_lab.infrastructure import analysis_repository, source_repository
 from osu_skill_lab.infrastructure.database import Database
+from osu_skill_lab.infrastructure.models import BeatmapInput
 
 logger = logging.getLogger(__name__)
 
@@ -86,53 +89,84 @@ class AnalysisService:
                 if len(data) + len(chunk) > maximum:
                     raise AnalysisInputError("file_too_large", "Input exceeds max_file_bytes")
                 data.extend(chunk)
-            loop = asyncio.get_running_loop()
-            try:
-                # No files are written. Only compact metadata/results return from the CPU process.
-                future = loop.run_in_executor(
-                    self.executor,
-                    prepare_analysis,
-                    bytes(data),
-                    include_difficulty,
-                    reference,
-                    *((True,) if legacy_segments else ()),
-                )
-                try:
-                    prepared = await asyncio.shield(future)
-                except asyncio.CancelledError:
-                    # Cancellation cannot stop a running CPU process. Keep its slot reserved.
-                    release_on_exit = False
-
-                    def finished(
-                        task: asyncio.Future[PreparedAnalysis | PreparationFailure],
-                    ) -> None:
-                        if not task.cancelled():
-                            # Consume a failed detached task without logging input.
-                            task.exception()
-                        self._tokens.put_nowait(None)
-
-                    future.add_done_callback(finished)
-                    raise
-            except (BrokenProcessPool, RuntimeError) as exc:
-                logger.warning("Analysis process unavailable (%s)", type(exc).__name__)
-                raise AnalysisProcessUnavailableError("Analysis process unavailable") from None
-            finally:
-                data.clear()
-            if isinstance(prepared, PreparationFailure):
-                raise AnalysisInputError(
-                    prepared.code, prepared.message, prepared.section, prepared.line_number
-                )
-            if source is not None and (
-                prepared.source_sha256 != source.source_sha256
-                or prepared.source_md5 != source.source_md5
-                or prepared.metadata.beatmap_id not in {None, source.requested_beatmap_id}
-                or prepared.metadata.beatmap_set_id not in {None, source.metadata_beatmap_set_id}
-            ):
-                raise AnalysisInputError(
-                    "source_identity_mismatch", "Downloaded input identity does not match"
-                )
             try:
                 async with self.database.session() as session, session.begin():
+                    digest = hashlib.sha256(data).digest()
+                    # Serialize equal inputs across API and queue workers. Recheck after waiting.
+                    await session.execute(
+                        text("select pg_advisory_xact_lock(:key)"),
+                        {"key": int.from_bytes(digest[:8], "big", signed=True)},
+                    )
+                    query = analysis_repository.current_results(
+                        difficulty=include_difficulty,
+                        segments=reference is not None,
+                        legacy=legacy_segments,
+                    )
+                    cached = (
+                        await session.execute(query.where(BeatmapInput.source_sha256 == digest))
+                    ).first()
+                    if cached:
+                        result_id, existing = cached
+                        if source is not None:
+                            try:
+                                await source_repository.save_source(session, existing.id, source)
+                            except ValueError:
+                                raise AnalysisInputError(
+                                    "source_identity_mismatch",
+                                    "Downloaded input identity does not match",
+                                ) from None
+                        result = await analysis_repository.get_analysis(session, result_id)
+                        if result is None:
+                            raise RuntimeError("Cached result disappeared")
+                        return SaveAnalysisOutcome(result, False)
+                    loop = asyncio.get_running_loop()
+                    try:
+                        # Only compact results return from the CPU process.
+                        future = loop.run_in_executor(
+                            self.executor,
+                            prepare_analysis,
+                            bytes(data),
+                            include_difficulty,
+                            reference,
+                            *((True,) if legacy_segments else ()),
+                        )
+                        try:
+                            prepared = await asyncio.shield(future)
+                        except asyncio.CancelledError:
+                            # Keep the slot until the process finishes.
+                            release_on_exit = False
+
+                            def finished(
+                                task: asyncio.Future[PreparedAnalysis | PreparationFailure],
+                            ) -> None:
+                                if not task.cancelled():
+                                    # Consume a failed detached task without logging input.
+                                    task.exception()
+                                self._tokens.put_nowait(None)
+
+                            future.add_done_callback(finished)
+                            raise
+                    except (BrokenProcessPool, RuntimeError) as exc:
+                        logger.warning("Analysis process unavailable (%s)", type(exc).__name__)
+                        raise AnalysisProcessUnavailableError(
+                            "Analysis process unavailable"
+                        ) from None
+                    finally:
+                        data.clear()
+                    if isinstance(prepared, PreparationFailure):
+                        raise AnalysisInputError(
+                            prepared.code, prepared.message, prepared.section, prepared.line_number
+                        )
+                    if source is not None and (
+                        prepared.source_sha256 != source.source_sha256
+                        or prepared.source_md5 != source.source_md5
+                        or prepared.metadata.beatmap_id not in {None, source.requested_beatmap_id}
+                        or prepared.metadata.beatmap_set_id
+                        not in {None, source.metadata_beatmap_set_id}
+                    ):
+                        raise AnalysisInputError(
+                            "source_identity_mismatch", "Downloaded input identity does not match"
+                        )
                     outcome = await analysis_repository.save_analysis(session, prepared)
                     if source is None:
                         return outcome

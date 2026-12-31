@@ -8,7 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from osu_skill_lab.analysis.catalogue_segments import SegmentSnapshot
 from osu_skill_lab.api.dependencies import get_session
-from osu_skill_lab.application.catalogue import CatalogueFilters, CataloguePage, MapDetail
+from osu_skill_lab.application.catalogue import (
+    CatalogueFilters,
+    CataloguePage,
+    MapDetail,
+    StyleOverview,
+    SyncStatus,
+    TagScope,
+)
 from osu_skill_lab.application.mirror_import import MirrorImportService
 from osu_skill_lab.application.sources import MirrorError
 from osu_skill_lab.infrastructure import (
@@ -29,6 +36,17 @@ async def index() -> FileResponse:
     return FileResponse(ASSETS / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+@router.get("/api/sync")
+async def sync_status(session: Session, response: Response) -> SyncStatus:
+    response.headers["Cache-Control"] = "no-store"
+    return await catalogue_repository.sync_status(session)
+
+
+@router.get("/api/styles")
+async def styles(session: Session, scope: TagScope = "model") -> StyleOverview:
+    return await catalogue_repository.styles(session, scope)
+
+
 @router.get("/api/catalogue")
 async def catalogue(
     filters: Annotated[CatalogueFilters, Query()], session: Session
@@ -40,8 +58,8 @@ async def catalogue(
 
 
 @router.get("/api/analyses/{analysis_id}")
-async def detail(analysis_id: AnalysisId, session: Session) -> MapDetail:
-    result = await catalogue_repository.detail(session, analysis_id)
+async def detail(analysis_id: AnalysisId, session: Session, scope: TagScope = "model") -> MapDetail:
+    result = await catalogue_repository.detail(session, analysis_id, scope)
     if result is None:
         raise HTTPException(404, detail="Analysis not found")
     return result

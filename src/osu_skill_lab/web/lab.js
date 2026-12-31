@@ -1,16 +1,53 @@
-import { api, request } from "./api-client.js";
+import { api, request, locale, t } from "./api-client.js";
 import { createMapPlayer } from "./map-player.js";
+import { setupAccounts } from "./account-ui.js";
 
 const $ = id => document.getElementById(id);
+document.documentElement.lang=locale;
+if (locale==="en") {
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node=walker.currentNode;
+    const value=node.data.trim();
+    if(value) node.data=node.data.replace(value,t(value));
+  }
+  for(const node of document.querySelectorAll("[aria-label],[title],[placeholder]")) {
+    for(const key of ["aria-label","title","placeholder"]) {
+      if(node.hasAttribute(key)) node.setAttribute(key,t(node.getAttribute(key)));
+    }
+  }
+  $("language").textContent="RU";
+}
+$("language").onclick=()=>{
+  localStorage.setItem("lab-language",locale==="en"?"ru":"en");
+  location.reload();
+};
+let developerMode=localStorage.getItem("mattern-developer")==="1";
+document.body.classList.toggle("developer-mode",developerMode);
+document.body.classList.add("show-maps");
+const mobile = matchMedia("(max-width: 1000px)");
+const popup = $("popup");
+function layout() {
+  if (mobile.matches) {
+    popup.append($("card"));
+    clearTimeout(previewTimer);
+    clearTimeout(retryTimer);
+    activePreview?.abort();
+    activePreview=null;
+    player.clear();
+    attached=false;
+  } else {
+    popup.close();
+    $("workspace").prepend($("card"));
+    if (selected) openPreview();
+    else if (list.firstElementChild) list.querySelector(".map-row")?.click();
+  }
+}
+$("dismiss").onclick=()=>popup.close();
+popup.onclick=e=>{if(e.target===popup) popup.close();};
+mobile.addEventListener("change",layout);
 const player = createMapPlayer();
-const names = {jump:"Jumps", linear_jump:"Linear Jumps", slider_jump:"Slider Jumps",
-  stream:"Streams", spaced_stream:"Spaced Streams", cutstream:"Cutstreams",
-  burst:"Bursts", spaced_burst:"Spaced Bursts"};
-const families = {jump:["linear_jump","slider_jump"], stream:["spaced_stream","cutstream"], burst:["spaced_burst"]};
-const percent = n => (n * 100).toFixed(2).replace(/\.?0+$/, "") + "%";
-const skillScore = s => s?.difficulty_share ?? s?.coverage ?? 0;
 const number = n => n == null ? "—" : Number(n.toFixed(2)).toString();
-const timecode = ms => Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0") + "." + String(Math.floor(ms % 1000)).padStart(3,"0");
 let cursor = null, catalogueToken = 0, selectionToken = 0, selected = null, previewFile = null;
 let attached = false, importBusy = false;
 
@@ -20,305 +57,720 @@ function el(tag, text, cls) {
   if (cls) node.className = cls;
   return node;
 }
-function tags(list) {
-  const box = el("div", null, "tag-list");
-  for (const tag of list.filter(s => s.skill in families)) {
-    box.append(el("span", names[tag.skill] + " " + percent(skillScore(tag)) + (tag.difficulty_share != null ? " сложности" : ""), "tag"));
+const form = $("filters"), input = $("query"), picker = $("tag-picker");
+const picked = new Map(), ranges = [];
+function metricFor(tag) {
+  if (tag==="consistency") return t("Ровные участки");
+  if (tag==="finger control" || tag==="stamina") return t("Доля нагрузки на нажатия");
+  return t("Доля нагрузки");
+}
+function weightedTags(items) {
+  if (!items) return el("span",t("Нет расчёта v3"),"muted");
+  const box=el("div",null,"tag-list");
+  for (const item of items) {
+    const label=scopeNames[item.role];
+    const button=el("button",titleCase(item.tag),"tag "+item.role);
+    button.dataset.family=item.tag;
+    button.append(el("span"," · "+percent(item.difficulty_share),"developer-only"));
+    button.dataset.publicTitle=label;
+    button.dataset.devTitle=label+" · "+metricFor(item.tag)+" · "+percent(item.difficulty_share);
+    button.title=developerMode ? button.dataset.devTitle : label;
+    button.onclick=()=>{
+      addTag(item.tag);
+      setView(false);
+    };
+    box.append(button);
+  }
+
+  return box;
+}
+const titleCase = name => name.replace(/\b[a-z]/g, c => c.toUpperCase()).replace("Bpm","BPM");
+let timer;
+function refresh() {
+  clearTimeout(timer);
+  ++catalogueToken;
+  clearTimeout(previewTimer);
+  cursor = null;
+  $("more").hidden = true;
+  timer = setTimeout(() => loadCatalogue(), 240);
+}
+function displayTags() {
+  for (const button of form.querySelectorAll("[data-tag]")) {
+    const name = button.dataset.tag;
+    button.setAttribute("aria-pressed",String(picked.has(name)));
+    button.classList.toggle("excluded",picked.get(name) === true);
+  }
+  $("picked").replaceChildren();
+  for (const [name, exclude] of picked) {
+    const chip = el("span", null, exclude ? "chip excluded" : "chip");
+    const toggle = el("button", (exclude ? "− " : "+ ") + titleCase(name));
+    toggle.type = "button";
+    toggle.title = exclude ? t("Включить") : t("Исключить");
+    toggle.onclick = () => { picked.set(name, !exclude); displayTags(); refresh(); };
+    const remove = el("button", "×");
+    remove.type = "button";
+    remove.setAttribute("aria-label", t("Убрать ") + name);
+    remove.onclick = () => { picked.delete(name); displayTags(); refresh(); };
+    chip.append(toggle, remove);
+    $("picked").append(chip);
+  }
+}
+function addTag(name) {
+  picked.set(name, false);
+  displayTags();
+  refresh();
+}
+picker.onchange = () => { if (picker.value) addTag(picker.value); picker.value = ""; };
+
+// The query owns the bounds. Rewriting one thumb preserves other fields and quoted text.
+function bounds(range) {
+  const result = [[], []];
+  const pattern = /"[^"]*"|(?:^|\s)(stars?|sr|ar|od|cs|hp|bpm|length)(>=|<=|==|=|<|>)(\d+(?:\.\d+)?)(?=\s|$)/gi;
+  for (const m of input.value.matchAll(pattern)) {
+    if (!m[1] || !range.keys.includes(m[1].toLowerCase())) continue;
+    const item = {start:m.index + m[0].search(/\S/), end:m.index + m[0].length, value:+m[3]};
+    if (!m[2].startsWith("<")) result[0].push(item);
+    if (!m[2].startsWith(">")) result[1].push(item);
+  }
+  return result;
+}
+function sync() {
+  for (const range of ranges) {
+    const [lower, upper] = bounds(range);
+    const defaultMin = range === ranges[0] && !lower.length && !upper.length &&
+      !/(?:^|\s)(?:stars?|sr)!=/i.test(input.value);
+    const lo = defaultMin ? 4 : Math.max(0, ...lower.map(t=>t.value));
+    const hi = upper.length ? Math.min(...upper.map(t=>t.value)) : range.max;
+    range.inputs[0].value = lo;
+    range.inputs[1].value = hi;
+    range.fields[0].value = lower.length || defaultMin ? lo : "";
+    range.fields[1].value = upper.length ? hi : "";
+    range.track.style.setProperty("--lo", Math.min(100,lo/range.max*100)+"%");
+    range.track.style.setProperty("--hi", Math.min(100,hi/range.max*100)+"%");
+    range.inputs[0].style.zIndex = lo >= range.max ? 2 : 1;
+  }
+}
+for (const [name, keys, max] of [["★ SR",["stars","star","sr"],15],["AR",["ar"],10],["OD",["od"],10],["CS",["cs"],10],["HP",["hp"],10],["BPM",["bpm"],400],[t("Длина, с"),["length"],900]]) {
+  const group = el("div",null,"range");
+  const label = el("span");
+  const heading = el("div", name);
+  heading.append(label);
+  const track = el("div",null,"track");
+  const range = {keys, max, track, fields:[], inputs:[]};
+  for (const side of [0,1]) {
+    const slider = el("input");
+    Object.assign(slider,{type:"range",min:0,max,step:max>15?1:0.1,value:side?max:0});
+    slider.setAttribute("aria-label",(side ? t("Максимальный ") : t("Минимальный ")) + keys.at(-1).toUpperCase());
+    const field = el("input");
+    Object.assign(field,{type:"number",min:0,step:"any",placeholder:side?t("До"):t("От")});
+    if (max === 10) field.max = 10;
+    field.setAttribute("aria-label", name + (side?t(" до"):t(" от")));
+    if (side) label.append(el("span","–"));
+    label.append(field);
+    range.fields.push(field);
+    function change(fromField) {
+      const current = bounds(range);
+      if (fromField && !field.validity.valid) { sync(); return; }
+      let value = fromField ? +field.value : +slider.value;
+      const edits = current[side];
+      const other = current[1-side].filter(t=>!edits.includes(t)).map(t=>t.value);
+      if (other.length) value = side ? Math.max(value,...other) : Math.min(value,...other);
+      const keep = (side===0 && range===ranges[0]) ||
+        (fromField ? field.value !== "" : value !== (side ? max : 0));
+      const bound = keys[0] + (side ? "<=" : ">=") + value;
+      let q = input.value;
+      // Edit from right to left so the original offsets remain valid. Remove
+      // the separator with redundant bounds, never normalise quoted text.
+      for (const item of edits.slice().reverse()) {
+        const before = q.slice(0,item.start), after = q.slice(item.end);
+        q = keep && item === edits[0]
+          ? before + bound + after
+          : before.trimEnd() + after;
+      }
+      if (keep && !edits.length) q = q.trimEnd() + " " + bound;
+      input.value = q.trim();
+      sync(); refresh();
+    };
+    field.onchange = () => change(true);
+    field.onkeydown = e => { if (e.key==="Enter") { e.preventDefault(); field.blur(); } };
+    slider.oninput = () => change(false);
+    range.inputs.push(slider);
+    track.append(slider);
+  }
+  group.append(heading,track);
+  $("ranges").append(group);
+  ranges.push(range);
+}
+$("filters").insertBefore(ranges[0].track.parentElement,$("help"));
+sync();
+input.oninput = () => { sync(); refresh(); };
+form.onreset = () => {
+  picked.clear(); displayTags();
+  queueMicrotask(() => { sync(); $("group").onchange(); });
+};
+form.onsubmit = e => { e.preventDefault(); clearTimeout(timer); loadCatalogue(); };
+$("more").onclick = () => loadCatalogue(true);
+
+const quickTags = ["consistency","anti aim","alternate","finger control","jumps","streams","bursts","tech"];
+const colors = ["#63dbec","#6fe7ae","#a6eb73","#ffdc61","#ff787d","#f056ab","#9169eb","#5247ce","#292576","#151327"];
+function starBadge(sr, label) {
+  const badge = el("span", label, "star");
+  const level = Math.min(9, Math.max(0, Math.floor(sr ?? 0)));
+  badge.style.background = colors[level];
+  if (level >= 6) badge.style.color = level > 6 ? "#ffe277" : "#fff";
+  return badge;
+}
+
+function populate(names) {
+  for (const name of names) picker.add(new Option(titleCase(name),name));
+  for (const [id, list] of [["quick",quickTags.filter(n=>names.includes(n))],["all-tags",names]]) {
+    for (const name of list) {
+      const button = el("button",titleCase(name));
+      button.type = "button";
+      button.dataset.tag = name;
+      button.onclick = () => {
+        if (picked.has(name)) picked.delete(name);
+        else picked.set(name,false);
+        displayTags();
+        refresh();
+      };
+      $(id).append(button);
+    }
+  }
+  displayTags();
+}
+for (const [control,panel] of [["expand","advanced"],["hint","help"]]) {
+  $(control).onclick = () => {
+    $(panel).hidden = !$(panel).hidden;
+    $(control).setAttribute("aria-expanded",String(!$(panel).hidden));
+  };
+}
+
+const fmt = value => value.toLocaleString(locale);
+const percent = value => value>0 && value<0.00005 ? "<0,01%" : (value*100).toLocaleString(locale,{maximumFractionDigits:2})+"%";
+const scopeNames = {primary:t("Ведущий"), secondary:t("Дополнительный"), present:t("Встречается")};
+const list = $("map-list");
+let activeId = null, activePreview = null, previewTimer, retryTimer, manualSelection = false;
+// A bounded, tab-local cache only for verified preview bytes. No persistent browser storage.
+const previewCache = new Map();
+let byStars=false, grouped = true, loadedExtra = false;
+
+function cover(id, large = false) {
+  const box = el("span", null, "artwork");
+  if (id) {
+    const image = el("img");
+    image.alt = "";
+    image.loading = large ? "eager" : "lazy";
+    image.referrerPolicy = "no-referrer";
+    const url = "https://assets.ppy.sh/beatmaps/"+id+"/covers/cover";
+    image.onerror = () => {
+      if (large && image.src.endsWith("@2x.jpg")) image.src=url+".jpg";
+      else image.remove();
+    };
+    image.src = url+(large?"@2x":"")+".jpg";
+    box.append(image);
   }
   return box;
 }
 
-async function loadCatalogue(append = false) {
+function primary(name) {
+  const tag=el("span",titleCase(name),"tag primary");
+  tag.dataset.family=name;
+  return tag;
+}
+function inlineTags(row) {
+  const box=el("span",null,"tag-list");
+  const measured=row.weighted_tags || [];
+  for (const t of measured) {
+    if (t.role==="present") continue;
+    const label=t.role==="primary" ? primary(t.tag) : el("span",titleCase(t.tag),"tag "+t.role);
+    label.dataset.publicTitle=scopeNames[t.role];
+    label.dataset.devTitle=scopeNames[t.role]+" · "+metricFor(t.tag)+" · "+percent(t.difficulty_share);
+    label.title=developerMode ? label.dataset.devTitle : label.dataset.publicTitle;
+    box.append(label);
+  }
+  return box;
+}
+function mapCard(row, nested=false) {
+  const card = el("button",null,"map-row map-open");
+  card.dataset.id = row.analysis_id;
+  card.style.setProperty("--rank",colors[Math.min(9,Math.floor(row.sr??0))]);
+  card.setAttribute("aria-current",String(activeId===row.analysis_id));
+  if (!nested) card.append(cover(row.beatmap_set_id));
+  const text = el("span",null,"song");
+  if (!nested) text.append(el("strong",row.title),el("small",row.artist));
+  const heading=el("span",null,"diff-name");
+  heading.append(el("strong",row.difficulty_name),el("small"," — "+row.creator));
+  text.append(heading,inlineTags(row));
+  card.append(text,starBadge(row.sr, "★ "+(row.sr==null?"—":row.sr.toFixed(2))));
+  card.onclick=()=>selectMap(row.analysis_id,null,true);
+  return card;
+}
+let tail=[];
+function renderRows(page) {
+  if (!grouped) {
+    for (const row of page.rows) {
+      if (byStars) {
+        const level=row.sr==null?"?":Math.floor(row.sr);
+        if (list.lastElementChild?.dataset.level!==String(level)) {
+          const heading=el("h3",level+"★","star-heading");
+          heading.style.setProperty("--rank",colors[Math.min(9,level)] || "#bbb");
+          list.append(heading);
+        }
+        const card=mapCard(row);
+        card.dataset.level=level;
+        list.append(card);
+      } else list.append(mapCard(row));
+    }
+    return;
+  }
+  // Rebuild only the last run if it continues across a cursor boundary.
+  const runs=[];
+  let reopen=false;
+  if (tail.length && tail[0].beatmap_set_id!=null &&
+      tail[0].beatmap_set_id===page.rows[0]?.beatmap_set_id) {
+    reopen=list.lastElementChild.open ?? tail[0].analysis_id===activeId;
+    list.lastElementChild.remove();
+    runs.push(tail);
+  }
+  for (const row of page.rows) {
+    const last=runs.at(-1);
+    if (row.beatmap_set_id!=null && last?.[0].beatmap_set_id===row.beatmap_set_id) last.push(row);
+    else runs.push([row]);
+  }
+  tail=runs.at(-1) || tail;
+  for (const rows of runs) {
+    const first=rows[0], id=first.beatmap_set_id;
+    if (rows.length===1) {
+      list.append(mapCard(first));
+      continue;
+    }
+    const group=el("details",null,"mapset");
+    group.name="selection";
+    const title=el("summary");
+    const text=el("span",null,"song");
+    const line=el("span");
+    line.append(el("strong",first.title),el("small"," — "+first.artist));
+    const leaders=el("span",null,"tag-list");
+    for (const name of page.set_leaders?.[id] || []) leaders.append(primary(name));
+    text.append(line,leaders);
+    const dots=el("span",null,"ratings");
+    for (const row of rows) dots.append(starBadge(row.sr,""));
+    text.append(dots);
+    title.append(cover(first.beatmap_set_id),text,el("span",rows.length,"count"));
+    group.append(title);
+    for(const row of rows) group.append(mapCard(row,true));
+    if (reopen && rows===runs[0]) group.open=true;
+    title.onclick=e=>{
+      e.preventDefault();
+      group.open=!group.open;
+      if (group.open) {
+        if (!mobile.matches) selectMap(first.analysis_id,null,true);
+        const area=$("list-scroll");
+        const top=title.getBoundingClientRect().top-area.getBoundingClientRect().top;
+        if(top<0 || top>area.clientHeight/2) area.scrollTop+=top;
+      }
+    };
+    list.append(group);
+  }
+}
+function markSelected() {
+  for (const card of list.querySelectorAll(".map-row")) {
+    const active=Number(card.dataset.id)===activeId;
+    card.setAttribute("aria-current",String(active));
+    const set=card.closest("details");
+    if (active && set) set.open=true;
+  }
+}
+function setView(browse) {
+  showPage(browse && developerMode ? "browse" : "maps");
+}
+function showPage(name) {
+  if(name!=="maps") {player.pause(); popup.close();}
+  $("import").open=false;
+  for(const [key,id] of [["maps","maps"],["browse","browse"],["about","about-page"],["settings","settings-page"],["admin","admin-page"]]){
+    $(id).hidden=name!==key;
+    $(key+"-tab").setAttribute("aria-pressed",String(name===key));
+  }
+  document.body.classList.toggle("show-maps",name==="maps");
+  window.scrollTo(0,0);
+}
+$("about-tab").onclick=()=>showPage("about");
+$("about-maps").onclick=()=>showPage("maps");
+$("settings-tab").onclick=()=>showPage("settings");
+$("profile-button").onclick=()=>showPage("settings");
+$("developer-mode").checked=developerMode;
+$("developer-mode").onchange=()=>{
+  developerMode=$("developer-mode").checked;
+  localStorage.setItem("mattern-developer",developerMode?"1":"0");
+  document.body.classList.toggle("developer-mode",developerMode);
+  for(const tag of document.querySelectorAll("[data-dev-title]")){
+    tag.title=developerMode?tag.dataset.devTitle:tag.dataset.publicTitle;
+  }
+  if(!developerMode && !$("browse").hidden) showPage("maps");
+};
+function chooseCell(name, level) {
+  picked.clear();
+  picked.set(name,false);
+  displayTags();
+  $("advanced").hidden = true;
+  $("expand").setAttribute("aria-expanded","false");
+  input.value = "stars>=" + level + (level < 10 ? " stars<" + (level+1) : "");
+  sync();
+  setView(false);
+  clearTimeout(timer);
+  loadCatalogue();
+  input.focus();
+}
+function renderMatrix({counts,rated_maps}) {
+  const table = $("matrix");
+  table.replaceChildren();
+  $("scope").textContent = rated_maps
+    ? t("Карты v3 · ") + rated_maps.toLocaleString(locale) + t(". Выбери ячейку, чтобы открыть карты.")
+    : t("Пока нет карт с прогнозом и звёздами. Добавь карту или повтори импорт.");
+  if (!rated_maps) return;
+  const order = [...new Set([...quickTags,...Object.keys(counts)])].filter(name=>counts[name]?.some(Boolean));
+  if (!order.length) {
+    $("scope").textContent = t("На картах с известным SR теги пока не определены.");
+    return;
+  }
+  const levels = Array.from({length:11},(_,i)=>i).filter(i=>i>=3 || order.some(n=>counts[n][i]));
+  const header = table.createTHead().insertRow();
+  header.append(el("th",t("Стиль")));
+  for (const i of levels) header.append(el("th",i===10?"10★+":i+"★"));
+  const body = table.createTBody();
+  for (const name of order) {
+    const row = body.insertRow();
+    const label = el("th",titleCase(name));
+    label.scope = "row";
+    label.append(el("small",counts[name].reduce((a,b)=>a+b,0).toLocaleString(locale)));
+    row.append(label);
+    for (const i of levels) {
+      const cell = row.insertCell();
+      const count = counts[name][i];
+      if (!count) continue;
+      const button = el("button");
+      button.append(starBadge(i,i===10?"10★+":i+"★"),el("strong",count.toLocaleString(locale)));
+      button.setAttribute("aria-label", titleCase(name) + " · " + i + "★ · " + count);
+      button.title = i===10 ? t("От 10★") : t("От ") + i + t("★ до ") + (i+1) + t("★, не включая верхнюю границу");
+      button.onclick = () => chooseCell(name,i);
+      cell.append(button);
+    }
+  }
+}
+let overviewToken = 0;
+async function showBrowse() {
+  if(!developerMode) return;
+  setView(true);
+  const token = ++overviewToken;
+  $("matrix").replaceChildren();
+  $("scope").textContent = t("Загружаем сводку…");
+  try {
+    const data = await api("/styles?scope=trial");
+    if (token === overviewToken) renderMatrix(data);
+  } catch (error) {
+    if (token === overviewToken) $("scope").textContent = t(error.message);
+  }
+}
+$("browse-tab").onclick = $("browse-link").onclick = showBrowse;
+$("maps-tab").onclick = () => setView(false);
+$("group").onchange=()=>{
+  const stars=$("group").value==="stars";
+  for (const opt of $("sort").options) opt.disabled=stars && !opt.value.startsWith("stars_");
+  if (stars && !$("sort").value.startsWith("stars_")) $("sort").value="stars_desc";
+  refresh();
+};
+$("sort").onchange=refresh;
+let catalogueRequest;
+async function loadCatalogue(append = false, silent = false, preserve = false) {
   const token = ++catalogueToken;
-  const query = new URLSearchParams();
-  for (const [k,v] of new FormData($("filters"))) if (v.trim()) query.set(k,v);
-  const skill = $("subtype").value || $("family").value;
-  if (skill) query.set("skill", skill);
+  catalogueRequest?.abort();
+  catalogueRequest=new AbortController();
+  const query = new URLSearchParams({newest:"true",sort:$("sort").value,group:"map",limit:"20"});
+  if (!/(?:^|\s)(?:stars?|sr)(?:[<>]=?|!?=)/i.test(input.value)) query.set("min_sr","4");
+  query.set("scope","trial");
+  for (const [k,v] of new FormData(form)) if (v.trim()) query.set(k,v);
+  for (const [name, exclude] of picked) query.append("tag", (exclude ? "-" : "") + name);
   if (append && cursor) query.set("cursor",cursor);
-  $("catalogue-status").textContent = "Загружаем каталог…";
+  if (!silent) $("catalogue-status").textContent = t("Загружаем каталог…");
   $("more").disabled = true;
   try {
-    const page = await api("/catalogue?" + query);
+    const page = await request("/lab/api/catalogue?"+query,{signal:catalogueRequest.signal});
     if (token !== catalogueToken) return;
-    if (!append) $("map-list").replaceChildren();
-    for (const row of page.rows) {
-      const button = el("button", null, "map-row");
-      button.dataset.id = row.analysis_id;
-      button.setAttribute("aria-current", String(selected?.analysis.id === row.analysis_id));
-      const title = el("div", null, "row-title");
-      title.append(el("span", row.artist + " — " + row.title), el("span", number(row.sr) + " ★"));
-      button.append(title, el("div", row.difficulty_name + " · " + row.creator + " · AR " + number(row.ar) + " · OD " + number(row.od), "muted"));
-      button.append(row.current ? tags(row.tags) : el("span","Требуется пересчёт","muted"));
-      if (row.current && !row.tags.length) button.append(el("span","Основных тегов нет","muted"));
-      button.onclick = () => selectMap(row.analysis_id);
-      $("map-list").append(button);
+    if (picker.options.length === 1) populate(page.available_tags);
+    if (silent && !canRefresh()) return;
+    if (!append) {
+      byStars=$("group").value==="stars";
+      grouped=$("group").value==="set";
+      tail=[];
+      list.replaceChildren();
+      $("list-scroll").scrollTop=0;
+      $("sync-refresh").hidden = true;
     }
+    loadedExtra=append;
+    renderRows(page);
     cursor = page.next_cursor;
     $("more").hidden = !cursor;
-    $("catalogue-status").textContent = "Актуальный анализ " + page.covered_maps + " / " + page.catalogue_maps +
-      " · " + (page.rows.length || append ? "Основные теги" : "По выбранным параметрам карт нет");
+    $("catalogue-status").textContent = page.catalogue_maps
+      ? t("Карт · ")+fmt(page.catalogue_maps)
+      : t("По выбранным параметрам карт нет");
+    $("list-summary").textContent = (grouped && page.catalogue_sets!=null?t("Мапсетов · ")+fmt(page.catalogue_sets):"");
+    if (!append && !preserve) {
+      if (page.rows.length) {
+        const keep = manualSelection
+          ? page.rows.some(row => row.analysis_id === activeId)
+          : page.rows[0].analysis_id === activeId;
+        if (mobile.matches && !popup.open) { clearSelection(); }
+        else if (!keep || !selected) selectMap(page.rows[0].analysis_id);
+        else {markSelected(); renderDetail(selected); if (!attached && !activePreview) openPreview();}
+      } else {
+        clearSelection();
+        $("card-status").textContent=t("Попробуй изменить фильтры");
+        $("preview-status").textContent=t("Нет выбранной карты");
+      }
+    }
   } catch (error) {
-    if (token === catalogueToken) $("catalogue-status").textContent = error.message;
+    if (token !== catalogueToken || silent || error.name==="AbortError") return;
+    if (!append) {
+      list.replaceChildren();
+      $("list-summary").textContent=t("Нет результатов");
+      $("more").hidden = true;
+      if (!preserve) clearSelection();
+    }
+    $("catalogue-status").textContent = t(error.message);
   } finally {
     if (token === catalogueToken) $("more").disabled = false;
   }
 }
-$("filters").onsubmit = e => { e.preventDefault(); loadCatalogue(); };
-$("more").onclick = () => loadCatalogue(true);
-$("family").onchange = () => {
-  $("subtype").replaceChildren(new Option("Любой",""));
-  for (const kind of families[$("family").value] || []) $("subtype").add(new Option(names[kind],kind));
-  $("subtype").disabled = !$("family").value;
-  loadCatalogue();
-};
-$("subtype").onchange = () => loadCatalogue();
 
-function criteria(kind, config) {
-  const b = config.pattern_rule?.base || {};
-  const r = config.skill_rule || {};
-  const p = config.pattern_rule || {};
-  const j = config.jump_rule;
-  const revision = patternRevision(config);
-  return ({
-    jump: "Широкие переходы ≥ " + (j?.min_spacing_radii ?? b.long_step_radii) + " радиусов, не менее " + percent(j?.min_wide_fraction ?? b.jump_min_long_fraction) + " в окне; темп ≥ " + (j?.min_rate ?? b.jump_min_rate) + "/с, медианный поворот ≥ " + (j?.min_median_turn_deg ?? b.jump_min_median_turn_deg) + "°. " + (j ? "Скорость широкого перехода ≥ " + j.min_velocity_radii_per_second + " радиусов/с. " : "") + "Также подходят Linear и Slider Jumps.",
-    linear_jump: (revision >= 8 ? "Не менее " + percent(j.min_wide_fraction) + " переходов в каждом пятинотном окне ≥ " : "Регулярные переходы ≥ ") + (j?.min_spacing_radii ?? r.linear_min_spacing) + " радиусов со скоростью ≥ " + (j?.min_velocity_radii_per_second ?? r.linear_min_velocity) + " радиусов/с. Отклонение от " + (revision >= 8 ? "общей оси " : "оси ") + "≤ " + r.axis_tolerance_deg + "°." + (j ? " Темп ≥ " + j.min_rate + "/с." : ""),
-    slider_jump: "Смежная цепочка переходов со слайдером. Расстояние от хвоста ≥ " + b.long_step_radii + " радиусов, интервал после хвоста ≤ " + (1000/b.jump_min_rate) + " мс.",
-    stream: "Регулярное течение ≥ " + b.min_stream_notes + " нот, темп ≥ " + b.stream_min_rate + "/с, доля длинных переходов ≤ " + percent(b.stream_max_long_fraction) + ". Учитываются повороты и плавные дуги, а также подтипы.",
-    spaced_stream: (revision >= 7 ? "Участок от 5 нот внутри стрима от " + b.min_stream_notes + " нот, с ≥ " : "Стрим с ≥ ") + percent(b.spaced_min_separated_fraction) + " переходов от " + b.separated_radii + " радиусов.",
-    cutstream: "Резкое увеличение расстояния в регулярной серии. Отношение расстояний ≥ " + r.cut_min_jump_ratio + " при увеличении на ≥ " + r.cut_min_rise_radii + " радиуса; либо одиночный пик ≥ " + p.cut_spacing_ratio + " соседних расстояний " + (revision >= 6 ? "при увеличении на ≥ " + r.cut_min_rise_radii + " радиуса." : "."),
-    burst: "Регулярная группа 5–9 нот, темп ≥ " + b.stream_min_rate + "/с, доля длинных переходов ≤ " + percent(b.stream_max_long_fraction) + ".",
-    spaced_burst: "Бёрст с ≥ " + percent(b.spaced_min_separated_fraction) + " переходов от " + b.separated_radii + " радиусов."
-  })[kind];
+function clearSelection() {
+  ++selectionToken;
+  clearTimeout(previewTimer);
+  clearTimeout(retryTimer);
+  activePreview?.abort();
+  activePreview=null;
+  activeId=null;
+  manualSelection=false;
+  selected=null;
+  attached=false;
+  previewFile=null;
+  player.clear();
+  $("preview-status").textContent=t("Выбери сложность");
+  $("wallpaper").replaceChildren();
+  $("backdrop").replaceChildren();
+  $("sources").hidden=true;
+  $("map-detail").hidden=true;
+  $("card-status").textContent="";
 }
-
-async function renderEvidence(container, skill, version, token) {
-  if (container.dataset.loaded) return;
-  container.dataset.loaded = "1";
-  try {
-    const report = await api("/analyses/" + selected.analysis.id + "/segments?identity_sha256=" + version.snapshot.identity_sha256);
-    if (token !== selectionToken) return;
-    const kinds = [skill, ...(families[skill] || [])];
-    const patterns = report.candidates.filter(p => kinds.includes(p.candidate)).sort((a,b) =>
-      (b.difficulty_share ?? 0) - (a.difficulty_share ?? 0) || b.note_count-a.note_count || a.start_ms-b.start_ms);
-    const examples = [];
-    for (const p of patterns) {
-      if (examples.some(x => p.start_index <= x.end_index && p.end_index >= x.start_index)) continue;
-      examples.push(p);
-      if (examples.length === 3) break;
-    }
-    for (const p of examples) {
-      const box = el("div", null, "evidence");
-      const button = el("button","▶ " + timecode(p.start_ms) + " — " + timecode(p.end_ms));
-      button.onclick = () => openPreview(p.start_ms);
-      box.append(button, el("div", names[p.candidate] + " · " + p.note_count + " нот · " +
-        number(p.transitions_per_second) + " переходов/с · " + number(p.median_interval_ms) + " мс"));
-      if (p.difficulty_share != null) box.append(el("div", percent(p.difficulty_share) + " сложности карты"));
-      box.append(el("div", "Медиана расстояния между головами " + number(p.median_head_spacing_radii) +
-        " радиусов · от хвоста " + number(p.median_tail_spacing_radii) + " · поворот " + number(p.median_absolute_turn_deg) + "°"));
-      if (p.cut_spacing_ratio != null) box.append(el("div", "Отношение spacing " + number(p.cut_spacing_ratio)));
-      if (p.axis_deviation_deg != null) box.append(el("div", "Максимальное отклонение от общей оси " + number(p.axis_deviation_deg) + "°"));
-      container.append(box);
-    }
-  } catch (error) {
-    container.dataset.loaded = "";
-    container.append(el("p",error.message,"muted"));
+function renderDetail(detail) {
+  const map=detail.analysis, b=map.beatmap, metadata=b.osu || b;
+  const setId=b.osu?.beatmap_set_id ?? b.sources[0]?.metadata_beatmap_set_id;
+  const id=b.osu?.beatmap_id ?? b.sources[0]?.requested_beatmap_id;
+  const sr=detail.sr;
+  $("cover").replaceChildren(cover(setId,true));
+  if (!mobile.matches) {
+    $("wallpaper").replaceChildren(cover(setId,true));
+    $("backdrop").replaceChildren(cover(setId,true));
   }
+  $("map-title").textContent=metadata.title;
+  $("artist").textContent=metadata.artist;
+  $("map-meta").textContent=metadata.difficulty_name+" · "+(metadata.set_creator || b.creator);
+  const d=map.difficulty, f=map.features;
+  const seconds=Math.round(f.object_start_span_ms/1000);
+  const duration=Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+  const bpm=number(f.red_bpm_min)+(f.red_bpm_max!==f.red_bpm_min?"–"+number(f.red_bpm_max):"");
+  $("song-info").replaceChildren(starBadge(sr,"★ "+(sr==null?"—":sr.toFixed(2))),el("span","BPM "+bpm),el("span",duration));
+  $("map-stats").replaceChildren(...[["AR",d.approach_rate],["OD",d.overall_difficulty],["CS",d.circle_size],["HP",d.hp_drain_rate]].map(([k,v])=>el("span",k+" "+number(v))));
+  $("analysis-status").textContent=!id?t("Карта вне общего каталога"):sr!=null && sr<4?t("Ниже 4★ · только Sliders и Reading"):"";
+  const skills=$("skills");
+  skills.replaceChildren();
+  if (detail.weighted_tags?.length) skills.append(weightedTags(detail.weighted_tags));
+  if (!skills.childElementCount && !(sr!=null && sr<4)) skills.append(el("span",t("Теги не определены"),"muted"));
+  $("open-osu").hidden=!id;
+  if (id) $("open-osu").href="https://osu.ppy.sh/beatmaps/"+id;
+  $("map-detail").hidden=false;
+  $("card").querySelector(".info").scrollTop=0;
+  $("card-status").textContent="";
 }
-
-function renderSkills(version, token) {
-  const panel = $("skills");
-  panel.replaceChildren();
-  const threshold = version?.snapshot.configuration.tag_threshold;
-  if (!version || version.snapshot.status !== "complete" || threshold == null) {
-    panel.append(el("p","Актуальная классификация отсутствует. Повтори импорт исходной сложности.","muted"));
+async function selectMap(id, file = null, manual=false) {
+  $("import").open=false;
+  if (mobile.matches && manual && !popup.open) popup.showModal();
+  if (activeId===id && selected && !file) {
+    manualSelection ||= manual;
+    markSelected();
     return;
   }
-  const total = selected.analysis.features.head_object_count;
-  const byKind = new Map(version.skills.map(s => [s.skill,s]));
-  const gap = version.snapshot.configuration.leader_gap;
-  const difficultyMetric = version.snapshot.configuration.tag_metric === "difficulty_share";
-  const rule = "от " + percent(threshold) + (gap == null ? "" : " и не далее " + number(gap * 100) + " п.п. от лидера");
-  if (!version.skills.some(s => s.is_main)) panel.append(el("p","Основных тегов нет. Минимальная доля " + (difficultyMetric ? "сложности " : "нот ") + percent(threshold) + ".","muted"));
-  function skillPanel(kind) {
-    const s = byKind.get(kind) || {coverage:0, covered_notes:0, sections:0,longest_notes:0};
-    const detail = el("details");
-    const summary = el("summary",null,"skill-head");
-    summary.append(el("span",names[kind]),el("span",percent(skillScore(s)) + (difficultyMetric ? " сложности" : "") + (s.is_main ? " · тег" : "")));
-    const bar = el("progress");
-    bar.max = 1; bar.value = skillScore(s);
-    if (difficultyMetric) detail.append(summary,bar,el("p","Вклад в расчётную сложность: Aim " +
-      percent(s.aim_share ?? 0) + ", Speed " + percent(s.speed_share ?? 0) + " · тег " + rule +
-      ". Пики сложности секций 400 мс распределены по переходам, внутри навыка без повторного счёта."));
-    else detail.append(summary,bar);
-    detail.append(el("p",s.covered_notes + " из " + total + " нот (" + percent(s.coverage) + ")" + (difficultyMetric ? "" : " · тег " + rule) +
-      " · " + s.sections + " участков · непрерывное покрытие до " + s.longest_notes + " нот"));
-    detail.append(el("p",criteria(kind,version.snapshot.configuration),"muted"));
-    const evidence = el("div");
-    detail.append(evidence);
-    detail.addEventListener("toggle", () => { if (detail.open && s.covered_notes) renderEvidence(evidence,kind,version,token); });
-    return detail;
-  }
-  const rest = el("details");
-  rest.append(el("summary","Остальные навыки"));
-  for (const kind of Object.keys(families).sort((a,b)=>skillScore(byKind.get(b))-skillScore(byKind.get(a)))) {
-    const detail = skillPanel(kind);
-    for (const sub of families[kind]) if (byKind.has(sub)) detail.append(skillPanel(sub));
-    (byKind.get(kind)?.is_main ? panel : rest).append(detail);
-  }
-  if (rest.children.length > 1) panel.append(rest);
-}
-
-function versionName(v) {
-  const c = v.snapshot.configuration;
-  return [c.pattern_version, c.classification_version || c.ranking_version].filter(Boolean).join(" · ");
-}
-function patternRevision(config) {
-  return Number(config?.pattern_version?.split("/").at(-1) || 0);
-}
-function renderComparison(current) {
-  const previous = selected.versions.find(v => v.snapshot.identity_sha256 === $("version").value);
-  if (!previous) return;
-  const node = $("version-result"); node.replaceChildren();
-  const oldThreshold = previous.snapshot.configuration.tag_threshold;
-  const newThreshold = current?.snapshot.configuration.tag_threshold;
-  const old = new Map(previous.skills.map(s=>[s.skill,s]));
-  const now = new Map((current?.skills||[]).map(s=>[s.skill,s]));
-  if (oldThreshold == null) node.append(el("p","Прежняя версия не присваивала основные теги. Исторические проценты относятся к переходам.","muted"));
-  const before = previous.snapshot.configuration;
-  const after = current?.snapshot.configuration;
-  const beforeMetric = before.tag_metric || "coverage";
-  const afterMetric = after?.tag_metric || "coverage";
-  const changedMetric = beforeMetric !== afterMetric;
-  if (changedMetric && afterMetric === "difficulty_share")
-    node.append(el("p","Основные теги теперь выбираются по доле расчётной сложности. Покрытие нот остаётся в деталях.","muted"));
-  if (after && JSON.stringify(before.jump_rule) !== JSON.stringify(after.jump_rule) && after.jump_rule) {
-    const b = before.jump_rule;
-    const j = after.jump_rule;
-    node.append(el("p","Изменены критерии Jumps: spacing " +
-      number(b?.min_spacing_radii ?? before.pattern_rule?.base?.long_step_radii) + " → " +
-      number(j.min_spacing_radii) + " радиуса; темп " +
-      number(b?.min_rate ?? before.pattern_rule?.base?.jump_min_rate) + " → " +
-      number(j.min_rate) + " переходов/с. Текущий минимум скорости " +
-      number(j.min_velocity_radii_per_second) + " радиусов/с.","muted"));
-  }
-  if (oldThreshold != null && newThreshold != null && oldThreshold !== newThreshold)
-    node.append(el("p","Порог тега " + percent(oldThreshold) + " → " + percent(newThreshold),"muted"));
-  if (after?.leader_gap != null && before.leader_gap !== after.leader_gap)
-    node.append(el("p","Главные навыки отстают от лидера своей группы максимум на " + number(after.leader_gap * 100) + " п.п.","muted"));
-  if (patternRevision(after) >= 6 && patternRevision(before) < 6)
-    node.append(el("p","Cutstreams: одиночный резкий скачок spacing теперь учитывается также при относительном увеличении на " +
-      after.skill_rule.cut_min_rise_radii + " радиуса и достаточном контрасте с соседними переходами.","muted"));
-  if (patternRevision(after) >= 7 && patternRevision(before) < 7)
-    node.append(el("p","Spaced Streams: широкие участки от пяти нот учитываются внутри длинных стримов.","muted"));
-  if (patternRevision(after) >= 8 && patternRevision(before) < 8)
-    node.append(el("p","Linear Jumps: проверяется общая ось пятинотных окон, допускается один более короткий шаг.","muted"));
-  const table = el("table");
-  const head = el("tr");
-  for (const title of ["Навык", "Было · " + (beforeMetric === "difficulty_share" ? "сложность" : "ноты"),
-    "Сейчас · " + (afterMetric === "difficulty_share" ? "сложность" : "ноты"),"Изменение"]) head.append(el("th",title));
-  table.append(head);
-  for (const kind of Object.keys(names)) {
-    const a=skillScore(old.get(kind)),b=skillScore(now.get(kind));
-    const comparable = oldThreshold != null && previous.snapshot.status === "complete" && newThreshold != null && current.snapshot.status === "complete";
-    const oldTag=Boolean(old.get(kind)?.is_main), newTag=Boolean(now.get(kind)?.is_main);
-    const legacy = previous.legacy_coverage[kind];
-    const tr=el("tr");
-    for (const value of [names[kind],
-      previous.snapshot.status !== "complete" ? "Ошибка" : oldThreshold == null ? (legacy == null ? "—" : percent(legacy)) : percent(a)+(oldTag?" · тег":""),
-      current?.snapshot.status === "complete" ? percent(b)+(newTag?" · тег":"") : "—",
-      comparable ? (oldTag===newTag ? (changedMetric ? "—" : number((b-a)*100)+" п.п.") : newTag?"Добавлен":"Убран") : "—"]) tr.append(el("td",value));
-    table.append(tr);
-  }
-  node.append(table);
-}
-
-async function selectMap(id, file = null) {
-  const token = ++selectionToken;
-  selected = null; attached = false; previewFile = file; player.clear();
-  $("preview").open = false; $("comparison").open = false;
-  $("map-detail").hidden = true; $("card-status").textContent = "Загружаем карту…";
-  try {
-    const detail = await api("/analyses/" + id);
-    if (token !== selectionToken) return;
-    selected = detail;
-    const map = detail.analysis, b = map.beatmap, metadata = b.osu || b;
-    const sr = map.difficulty_snapshots.find(s=>s.status==="complete" && s.configuration.provider==="rosu-pp-py")?.values?.star_rating;
-    $("map-title").textContent = metadata.artist + " — " + metadata.title;
-    $("map-meta").textContent = metadata.difficulty_name + " · " + (metadata.set_creator || b.creator);
-    $("map-stats").textContent = number(sr) + " ★ · AR " + number(map.difficulty.approach_rate) + " · OD " + number(map.difficulty.overall_difficulty) +
-      " · CS " + number(map.difficulty.circle_size) + " · BPM " + number(map.features.red_bpm_min) +
-      (map.features.red_bpm_max !== map.features.red_bpm_min ? "–"+number(map.features.red_bpm_max) : "") +
-      " · " + number((map.features.object_start_span_ms||0)/1000) + " с";
-    const current = detail.versions.find(v=>v.snapshot.identity_sha256===detail.current_identity);
-    $("analysis-status").textContent = (current ? versionName(current) + " · " + new Date(current.snapshot.computed_at).toLocaleString() : "Требуется пересчёт") +
-      (b.osu || b.sources.length ? "" : " · карта вне общего каталога");
-    renderSkills(current,token);
-    const versions = detail.versions.filter(v=>v!==current);
-    $("comparison").hidden = !versions.length;
-    $("version").replaceChildren(...versions.map(v=>new Option(versionName(v)+" · "+new Date(v.snapshot.computed_at).toLocaleString(),v.snapshot.identity_sha256)));
-    $("version").onchange = () => renderComparison(current);
-    if (versions.length) renderComparison(current);
-    $("map-detail").hidden = false; $("card-status").textContent = "";
-    for (const button of $("map-list").children) button.setAttribute("aria-current",String(Number(button.dataset.id)===id));
-    if (matchMedia("(max-width: 850px)").matches) $("card").scrollIntoView({block:"start"});
-  } catch (error) {
-    if (token === selectionToken) $("card-status").textContent = error.message;
-  }
-}
-
-async function openPreview(ms = null) {
-  if (!selected) return;
-  $("preview").open = true;
+  clearSelection();
   const token=selectionToken;
+  activeId=id;
+  manualSelection=manual;
+  previewFile=file;
+  markSelected();
+  $("card").scrollTop=0;
+
+  $("card-status").textContent=t("Загружаем карту…");
+  $("preview-status").textContent=t("Готовим просмотр…");
   try {
-    if (!attached) {
-      $("preview-status").textContent="Получаем исходник…";
-      let file=previewFile;
-      if (!file) {
-        const response=await fetch("/lab/api/analyses/"+selected.analysis.id+"/preview");
-        if (!response.ok) {
-          const error=await response.json();
-          const retry = response.headers.get("Retry-After");
-          throw Error((error.detail || "Источник недоступен") + (retry ? " · повтор через " + retry + " с" : ""));
-        }
-        file=await response.blob();
-      }
-      if (token!==selectionToken) return;
-      const loaded=await player.attach(file,selected.analysis.beatmap.sha256);
-      if (token!==selectionToken) return;
-      attached=loaded;
-    }
-    if (token===selectionToken && attached && ms!=null) {
-      player.seek(ms);
-      $("preview").scrollIntoView({block:"nearest"});
-    }
-  } catch (error) {
-    if (token===selectionToken) $("preview-status").textContent=error.message;
+    const detail=await api("/analyses/"+id+"?scope=trial");
+    if (token!==selectionToken) return;
+    selected=detail;
+    renderDetail(detail);
+    if (!mobile.matches) previewTimer=setTimeout(()=>openPreview(),file?0:450);
+  } catch(error) {
+    if (token!==selectionToken) return;
+    $("card-status").textContent=t(error.message);
+    $("preview-status").textContent=t("Выбери другую карту");
   }
 }
-$("attach-map").onclick=()=>openPreview();
+async function openPreview() {
+  if (!selected || mobile.matches) return;
+  clearTimeout(previewTimer);
+  clearTimeout(retryTimer);
+  activePreview?.abort();
+  activePreview=new AbortController();
+  const requestId=activePreview;
+  const detail=selected;
+  $("sources").hidden=true;
+  $("attach-map").hidden=false;
+  $("preview-status").textContent=t("Загружаем объекты карты…");
+  try {
+    const digest=detail.analysis.beatmap.sha256;
+    let file=previewFile || previewCache.get(digest);
+    if (!file) {
+      const response=await fetch("/lab/api/analyses/"+detail.analysis.id+"/preview",{signal:requestId.signal});
+      if (!response.ok) {
+        const error=await response.json();
+        if (requestId.signal.aborted) return;
+        const retry=Number(response.headers.get("Retry-After"));
+        if (response.status===429 && retry>0 && retry<=604800) {
+          const until=Date.now()+1000*retry;
+          $("sources").hidden=false;
+          $("attach-map").hidden=true;
+          const wait=()=>{
+            if (requestId.signal.aborted) return;
+            const left=Math.ceil((until-Date.now())/1000);
+            if (left<=0 && !document.hidden && !$("maps").hidden) { openPreview(); return; }
+            $("preview-status").textContent=t("Ждём ответа зеркала · повтор через ")+Math.max(left,0)+t(" с");
+            retryTimer=setTimeout(wait,1000);
+          };
+          wait();
+          return;
+        }
+        throw Error(t(error.detail) || t("Источник недоступен"));
+      }
+      file=await response.arrayBuffer();
+    }
+    if (requestId.signal.aborted) return;
+    const loaded=await player.attach(file,digest);
+    if (requestId.signal.aborted) return;
+    if (loaded && file instanceof ArrayBuffer) {
+      previewCache.delete(digest);
+      previewCache.set(digest,file);
+      if (previewCache.size>6) previewCache.delete(previewCache.keys().next().value);
+    }
+    attached=loaded;
+    $("sources").hidden=loaded;
+  } catch (error) {
+    if (requestId.signal.aborted) return;
+    $("sources").hidden=false;
+    $("preview-status").textContent=t(error.message);
+  }
+}
+$("attach-map").onclick=()=>{previewFile=null;openPreview();};
 $("replace-source").onclick=$("local-preview").onclick=()=>$("preview-file").click();
 $("preview-file").onchange=e=>{
-  previewFile=e.target.files[0]; attached=false; if (previewFile) openPreview();
+  previewFile=e.target.files[0]; e.target.value="";
+  if (previewFile) openPreview();
 };
-
+$("preferences").onclick=()=>{
+  $("extras").hidden=!$("extras").hidden;
+  $("preferences").setAttribute("aria-expanded",String(!$("extras").hidden));
+};
+$("fullscreen").onclick=async()=>{
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else await $("player").requestFullscreen();
+};
+$("fullscreen").hidden=!document.fullscreenEnabled;
 async function importMap(url, file=null) {
   if (importBusy) return;
   importBusy=true;
-  $("import-status").textContent="Анализируем карту…";
+  $("import-status").textContent=t("Анализируем карту…");
   try {
     const result=await request(url,file ? {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file} : {method:"POST"});
-    let note="Готово";
+    let note=t("Готово");
     if (file && !result.beatmap.osu) {
       try { await request("/analyses/"+result.id+"/verify-osu",{method:"POST"}); }
-      catch (error) { note="Анализ готов. Сверка: "+error.message; }
+      catch (error) { note=t("Анализ готов. Сверка: ")+t(error.message); }
     }
     $("import-status").textContent=note;
-    await selectMap(result.id,file);
-    await loadCatalogue();
-  } catch (error) { $("import-status").textContent=error.message; }
+    setView(false);
+    await selectMap(result.id,file,true);
+    await loadCatalogue(false,false,true);
+  } catch (error) { $("import-status").textContent=t(error.message); }
   finally { importBusy=false; $("upload-files").value=""; }
 }
 $("import-id").onsubmit=e=>{e.preventDefault();importMap("/imports/hinamizawa/"+new FormData(e.target).get("id"));};
 $("upload-files").onchange=e=>{if(e.target.files[0]) importMap("/analyses",e.target.files[0]);};
+// Keep the reading position, selected map, keyboard focus and extra pages intact.
+let revision = null;
+let pending = false;
+function canRefresh() {
+  return !document.hidden && ( !$("maps").hidden || !$("browse").hidden ) && !manualSelection && !player.isPlaying() && !$("import").open &&
+    window.scrollY < 60 && !$("map-list").contains(document.activeElement) &&
+    !loadedExtra && $("list-scroll").scrollTop < 50 && document.activeElement !== input;
+}
+async function checkSync() {
+  if (pending || document.hidden) return;
+  pending = true;
+  try {
+    const status = await api("/sync");
+    const strip = $("sync-strip");
+    if (status.archive) {
+      strip.hidden = false;
+      const total = status.imported.toLocaleString(locale);
+      $("sync-state").textContent = status.completed_at
+        ? (status.checked_at ? t("Новые карты проверены ") + new Date(status.checked_at).toLocaleString(locale) : t("Архив загружен · Проверяем новые карты"))
+        : t("Импорт data.ppy.sh · добавлено ") + total + t(" · обработано ") +
+          (status.imported + status.skipped).toLocaleString(locale);
+      strip.toggleAttribute("data-error", Boolean(status.issue));
+      const warning = status.issue ? t("Отказ в доступе (401/403) · ") +
+        (status.issue === "mirror_forbidden" ? "Hinamizawa" : "data.ppy.sh") : "";
+      if ($("sync-alert").textContent !== warning) $("sync-alert").textContent = warning;
+    }
+    const changed = revision !== null && revision !== status.revision;
+    revision = status.revision;
+    if (changed) $("sync-refresh").hidden = false;
+    if ($("sync-refresh").hidden || !canRefresh() || $("more").disabled) return;
+    if ($("browse").hidden) {
+      await loadCatalogue(false,true);
+    } else if ($("matrix").parentElement.scrollTop === 0 &&
+               !$("matrix").contains(document.activeElement)) {
+      const token = ++overviewToken;
+      const data = await api("/styles?scope=trial");
+      if (token === overviewToken && !$("browse").hidden && canRefresh() &&
+          !$("matrix").contains(document.activeElement) && !$("matrix").parentElement.scrollTop) {
+        renderMatrix(data);
+        $("sync-refresh").hidden = true;
+      }
+    }
+  } catch {
+    // A disconnected tab retries without removing results or the active query.
+    if (!$("sync-strip").hidden) {
+      $("sync-strip").setAttribute("data-error","");
+      $("sync-state").textContent = t("Нет связи с каталогом · повторяем подключение");
+    }
+  } finally { pending = false; }
+}
+$("sync-refresh").onclick = () => {
+  manualSelection=false;
+  $("sync-refresh").hidden = true;
+  if ($("browse").hidden) loadCatalogue();
+  else showBrowse();
+};
+document.addEventListener("visibilitychange",checkSync);
+layout();
+setInterval(checkSync,10000);
+checkSync();
 loadCatalogue();
+
+setupAccounts(showPage);

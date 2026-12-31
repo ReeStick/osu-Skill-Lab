@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 
-from osu_skill_lab.api.dependencies import get_analysis_service
+from osu_skill_lab.api.dependencies import get_analysis_service, require_processing
 from osu_skill_lab.application.contracts import AnalysisPage, AnalysisRecord
 from osu_skill_lab.application.service import (
     AnalysisBusyError,
@@ -50,6 +50,7 @@ def _http_error(
 @router.post(
     "",
     response_model=AnalysisRecord,
+    dependencies=[Depends(require_processing)],
     status_code=status.HTTP_201_CREATED,
     responses={
         200: {

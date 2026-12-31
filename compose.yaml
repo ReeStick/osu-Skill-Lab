@@ -3,13 +3,15 @@ name: osu-skill-lab
 x-app: &app
   image: osu-skill-lab:local
   build: .
-  environment:
+  environment: &app-env
     OSU_LAB_ENVIRONMENT: ${OSU_LAB_ENVIRONMENT:-local}
     # Host DSN from .env is intentionally replaced by the Compose service hostname.
     OSU_LAB_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-osu_lab}:${POSTGRES_PASSWORD:-osu_lab_local}@db:5432/${POSTGRES_DB:-osu_skill_lab}
     OSU_LAB_DATABASE_TIMEOUT_SECONDS: ${OSU_LAB_DATABASE_TIMEOUT_SECONDS:-3}
     OSU_LAB_OSU_CLIENT_ID: ${OSU_LAB_OSU_CLIENT_ID:-}
     OSU_LAB_OSU_CLIENT_SECRET: ${OSU_LAB_OSU_CLIENT_SECRET:-}
+    OSU_LAB_OSU_REDIRECT_URI: ${OSU_LAB_OSU_REDIRECT_URI:-}
+    OSU_LAB_OWNER_OSU_ID: ${OSU_LAB_OWNER_OSU_ID:-}
     OSU_LAB_OSU_TIMEOUT_SECONDS: ${OSU_LAB_OSU_TIMEOUT_SECONDS:-10}
     OSU_LAB_OSU_CACHE_TTL_SECONDS: ${OSU_LAB_OSU_CACHE_TTL_SECONDS:-3600}
     OSU_LAB_MIRROR_TIMEOUT_SECONDS: ${OSU_LAB_MIRROR_TIMEOUT_SECONDS:-20}
@@ -61,6 +63,9 @@ services:
 
   api:
     <<: *app
+    environment:
+      <<: *app-env
+      OSU_LAB_DATABASE_TIMEOUT_SECONDS: ${OSU_LAB_API_DATABASE_TIMEOUT_SECONDS:-12}
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     depends_on:
@@ -83,8 +88,24 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  sync:
+    <<: *app
+    environment:
+      <<: *app-env
+      OSU_LAB_DATABASE_TIMEOUT_SECONDS: "30"
+    command: ["python", "-m", "osu_skill_lab.workers.catalogue_sync"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      worker:
+        condition: service_started
+    restart: unless-stopped
+
   worker:
     <<: *app
+    environment:
+      <<: *app-env
+      OSU_LAB_SEGMENT_REFERENCE_DLL: /app/reference/OsuReference.dll
     command: ["python", "-m", "osu_skill_lab.workers", "worker"]
     depends_on:
       migrate:

@@ -207,8 +207,10 @@ def _linear(rows: Sequence[Transition]) -> bool:
     )
 
 
-def _cuts(report: GameplayReport, rows: Sequence[Transition]) -> Iterator[PatternSpan]:
-    if len(rows) + 1 < RULE.base.min_stream_notes or _rate(rows) < RULE.base.stream_min_rate:
+def _cuts(
+    report: GameplayReport, rows: Sequence[Transition], min_stream_notes: int
+) -> Iterator[PatternSpan]:
+    if len(rows) + 1 < min_stream_notes or _rate(rows) < RULE.base.stream_min_rate:
         return
     context = RULE.cut_context_steps
     distances = _head_distances(rows)
@@ -235,7 +237,11 @@ def _cuts(report: GameplayReport, rows: Sequence[Transition]) -> Iterator[Patter
 
 
 def measure_pattern_candidates(
-    beatmap: ParsedBeatmap, report: GameplayReport, *, spaced_subsections: bool = False
+    beatmap: ParsedBeatmap,
+    report: GameplayReport,
+    *,
+    spaced_subsections: bool = False,
+    min_stream_notes: int = RULE.base.min_stream_notes,
 ) -> PatternReport:
     if (
         beatmap.source_sha256 != report.source_sha256
@@ -255,7 +261,7 @@ def measure_pattern_candidates(
         stream_windows: set[int] = set()
         for label in ("jump", "stream", "spaced_stream"):
             for first, last in _ranges([label in group for group in labels], steps):
-                long_enough = last - first + 1 >= RULE.base.min_stream_notes
+                long_enough = last - first + 1 >= min_stream_notes
                 if label == "jump":
                     kind: Kind = "jump"
                 elif long_enough or (label == "spaced_stream" and first in stream_windows):
@@ -267,7 +273,7 @@ def measure_pattern_candidates(
                 spans.append(_span(report, rows[first:last], kind))
         for first, last in _ranges([_linear(rows[i : i + 2]) for i in range(len(rows) - 1)], 2):
             spans.append(_span(report, rows[first:last], "linear_jump"))
-        spans.extend(_cuts(report, rows))
+        spans.extend(_cuts(report, rows, min_stream_notes))
     slider_transitions = 0
     for t in report.transitions:
         if (
@@ -285,7 +291,9 @@ def measure_pattern_candidates(
     return PatternReport(
         report.source_sha256,
         report.parser_version,
-        VERSION,
+        VERSION
+        if min_stream_notes == RULE.base.min_stream_notes
+        else f"{VERSION}-stream-{min_stream_notes}",
         report.algorithm_version,
         report.geometry_upstream_revision,
         report.geometry_package_version,
