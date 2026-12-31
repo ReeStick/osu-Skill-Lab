@@ -1,9 +1,13 @@
 # Текущие задачи
 
-Цель — надёжный поиск osu!standard v14 NoMod по основным скиллсетам.
+Mattern — надёжный поиск osu!standard v14 NoMod по основным скиллсетам.
 [Ход анализа тегов и обоснование решений](docs/tag-analysis.md) ·
 [Контракт](docs/architecture/catalogue-segments.md) · [Новые навыки](docs/architecture/skill-taxonomy.md) · [Аудит](docs/experiments/skill-audit.md) · [Devlog](docs/devlog/README.md).
 
+- [x] Публичный интерфейс Mattern, About, режим разработчика, OAuth osu! и
+  админка с постоянной паузой, поиском архивов и управлением ролями.
+- [ ] Проверить реальный вход владельца с зарегистрированным callback.
+  Для нового найденного архива закрепить проверенные размер и SHA-256.
 - [x] Объединять соседние сложности одного сета после сортировки и фильтров.
 - [x] [Пробная классификация](docs/experiments/weighted-roles.md) для Jumps,
   Streams, Bursts. Роли, диагностика пиков, сравнение границы 9/10, поиск и обзор.
