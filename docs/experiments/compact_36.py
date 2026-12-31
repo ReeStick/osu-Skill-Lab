@@ -46,7 +46,7 @@ def load():
     keys = {m["id"]: m["sha256"] for m in panel if answers[m["id"]]}
     if reports.keys() != old.keys() | keys.keys() or len(reports) != len(rows):
         raise ValueError("Duplicate or incomplete sample")
-    model = trial_model_id()
+    model = "53cd527bfc4c2de4aec2642b3ca707b8d7569e29a32b56247caee91484b771c0"
     for mid, d in reports.items():
         trial = d["trial"]
         if trial["model_id"] != model or trial_roles(trial["scores"]) != trial["roles"]:
@@ -127,13 +127,19 @@ def audit(reports, answers):
 
 
 async def store(reports):
+    if any(d["trial"]["model_id"] != trial_model_id() for d in reports.values()):
+        raise ValueError("Historical snapshot. Use compact_38.py for the current model.")
+    eligible = {d["source_sha256"]: set(d["trial"]["eligible"]) for d in reports.values()}
     scores = {d["source_sha256"]: d["trial"]["scores"] for d in reports.values()}
     if len(scores) != len(reports):
         raise ValueError("Ambiguous trial")
     db = Database(Settings(database_timeout_seconds=30))
     try:
         async with db.session() as session, session.begin():
-            print("new trial projections", await save_trial(session, trial_model_id(), scores))
+            print(
+                "new trial projections",
+                await save_trial(session, trial_model_id(), scores, eligible),
+            )
     finally:
         await db.close()
 

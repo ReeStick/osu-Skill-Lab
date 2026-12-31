@@ -1,5 +1,18 @@
 # Devlog
 
+- 31.12, [критерии ведущих тегов](../experiments/compact-38.md). compact-skills/3,
+  259 карт из 239 сетов. Ведущий Stamina на 63 из прежних 258 вместо 150,
+  Consistency на 11 вместо 121. У Epiphany 84,09% ровных блоков и ведущий
+  Consistency, у drop dead 82,5% и вторичный. Сверены поиск, карточки и обзор.
+  `python docs/experiments/compact_38.py --store` добавил 259 карт, повтор 0.
+  `docker compose build api`, `docker compose up -d --wait --no-deps --no-build api`,
+  `node tests/web/catalogue-browser.cjs`, Chrome на /lab, Ruff и mypy прошли.
+  Превью после временного 429 вернуло 200. Скриншоты before38.png, after38.png,
+  ready38.png в .tools/lab-qa. На общей тестовой базе нестабильны проверки
+  retry_wait и pacing. На отдельной PostgreSQL 17 с одним CPU и двумя
+  reference DLL `python -m pytest -q` дал 583 passed, 7 skipped (RabbitMQ).
+  Дальше проверить рост Speed, Bursts и пропуски Alternate на новых примерах.
+
 - 31.12, /lab использует только compact-skills/2. Доступны 13 тегов на 258
   сложностях. В поиске drop dead раньше были две сложности с прогнозами,
   теперь одна с Consistency 82,5%. Сортировка по SR оставляет Symphony of a

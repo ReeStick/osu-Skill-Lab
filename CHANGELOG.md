@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Ведущие теги v3 теперь требуют характерных признаков навыка. Stamina и
+  Finger Control оценивают нажатия. Для Consistency проверяется повторение
+  рисунка по всей карте. Уточнены Alternate, Anti Aim, Sliders, Precision
+  и Reading. [Сравнение на 258 картах](docs/experiments/compact-38.md).
+  В каталог добавлена Epiphany [Revelation].
+
 - В /lab остались только карты с расчётом v3. По умолчанию объединяются
   только соседние сложности одного мапсета. 13 тегов, включая
   Consistency и Anti Aim. В этом режиме Rhythm учитывается внутри Finger
