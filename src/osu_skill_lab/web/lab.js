@@ -55,34 +55,6 @@ function el(tag, text, cls) {
 }
 const form = $("filters"), input = $("query"), picker = $("tag-picker");
 const picked = new Map(), ranges = [];
-const scopePicker = $("tag-scope");
-const mode = new URLSearchParams(location.search).get("scope");
-let scope = ["primary","any","trial"].includes(mode) ? mode : "model";
-function syncMode() {
-  scopePicker.value = scope;
-  $("weighted-help").hidden = scope === "model" || scope === "trial";
-  $("trial-help").hidden = scope !== "trial";
-  $("help").querySelector("code").textContent = scope === "model"
-    ? 'stars>=7 ar<10 tag="spaced streams" -tag=tech' : "stars>=5 tag=jumps -tag=streams";
-}
-syncMode();
-scopePicker.onchange = () => {
-  clearSelection();
-  scope = scopePicker.value;
-  const url = new URL(location.href);
-  if (scope === "model") url.searchParams.delete("scope");
-  else url.searchParams.set("scope",scope);
-  history.replaceState(null,"",url);
-  for (const key of picked.keys()) {
-    if (!["jumps","bursts","streams"].includes(key)) picked.delete(key);
-  }
-  picker.options.length = 1;
-  $("quick").replaceChildren();
-  $("all-tags").replaceChildren();
-  syncMode();
-  displayTags();
-  refresh();
-};
 function weightedTags(items) {
   if (!items) return el("span",t("Нет расчёта v3"),"muted");
   const box=el("div",null,"tag-list");
@@ -90,19 +62,10 @@ function weightedTags(items) {
     const label=scopeNames[item.role];
     const button=el("button",titleCase(item.tag)+" · "+percent(item.difficulty_share),"tag "+item.role);
     button.dataset.family=item.tag;
-    if (scope==="trial") {
-      const metric=t(item.tag==="consistency" ? "Ровные участки" : "Доля нагрузки");
-      button.title=label+" · "+metric;
-      button.setAttribute("aria-label",button.title+" · "+button.textContent);
-    } else {
-      button.title=label+t(" · Эпизодов ")+item.episodes+t(" · Нот ")+(item.note_coverage*100).toFixed(1)+"%";
-      button.textContent=label+" · "+button.textContent;
-    }
+    const metric=t(item.tag==="consistency" ? "Ровные участки" : "Доля нагрузки");
+    button.title=label+" · "+metric;
+    button.setAttribute("aria-label",button.title+" · "+button.textContent);
     button.onclick=()=>{
-      if (scope==="model" || (item.role!=="primary" && scope==="primary")) {
-        scopePicker.value=item.role==="primary" ? "primary" : "any";
-        scopePicker.dispatchEvent(new Event("change"));
-      }
       addTag(item.tag);
       setView(false);
     };
@@ -148,25 +111,6 @@ function addTag(name) {
   refresh();
 }
 picker.onchange = () => { if (picker.value) addTag(picker.value); picker.value = ""; };
-
-function tags(list, interactive = false) {
-  const box = el("div", null, "tag-list");
-  if (list == null) return el("span",t("Нет прогноза"),"muted");
-  if (!list.length) return el("span",t("Теги не определены"),"muted");
-  for (const name of list) {
-    const tag = el(interactive ? "button" : "span", titleCase(name), "tag");
-    if (interactive) {
-      tag.onclick = () => {
-        addTag(name);
-        setView(false);
-      };
-      tag.title = t("Добавить в фильтр");
-      if (picked.has(name)) tag.classList.add("matched");
-    }
-    box.append(tag);
-  }
-  return box;
-}
 
 // The query owns the bounds. Rewriting one thumb preserves other fields and quoted text.
 function bounds(range) {
@@ -252,12 +196,12 @@ sync();
 input.oninput = () => { sync(); refresh(); };
 form.onreset = () => {
   picked.clear(); displayTags();
-  queueMicrotask(() => { syncMode(); sync(); $("group").onchange(); });
+  queueMicrotask(() => { sync(); $("group").onchange(); });
 };
 form.onsubmit = e => { e.preventDefault(); clearTimeout(timer); loadCatalogue(); };
 $("more").onclick = () => loadCatalogue(true);
 
-const quickTags = ["jumps", "streams", "tech", "alternating", "bursts", "aim", "finger control", "consistency"];
+const quickTags = ["consistency","anti aim","alternate","finger control","jumps","streams","bursts","tech"];
 const colors = ["#63dbec","#6fe7ae","#a6eb73","#ffdc61","#ff787d","#f056ab","#9169eb","#5247ce","#292576","#151327"];
 function starBadge(sr, label) {
   const badge = el("span", label, "star");
@@ -269,8 +213,7 @@ function starBadge(sr, label) {
 
 function populate(names) {
   for (const name of names) picker.add(new Option(titleCase(name),name));
-  const quick=scope==="trial" ? ["consistency","anti aim","alternate","finger control","jumps","streams","bursts","tech"] : quickTags;
-  for (const [id, list] of [["quick",quick.filter(n=>names.includes(n))],["all-tags",names]]) {
+  for (const [id, list] of [["quick",quickTags.filter(n=>names.includes(n))],["all-tags",names]]) {
     for (const name of list) {
       const button = el("button",titleCase(name));
       button.type = "button";
@@ -328,29 +271,22 @@ function primary(name) {
 function inlineTags(row) {
   const box=el("span",null,"tag-list");
   const measured=row.weighted_tags || [];
-  const visible=new Set();
   for (const t of measured) {
-    if (t.role==="present" && scope!=="any") continue;
+    if (t.role==="present") continue;
     const label=t.role==="primary" ? primary(t.tag) : el("span",titleCase(t.tag),"tag "+t.role);
     label.title=scopeNames[t.role]+" · "+percent(t.difficulty_share);
-    visible.add(t.tag);
     box.append(label);
-  }
-  if (scope==="model") {
-    for (const name of row.predictions || []) {
-      if (!visible.has(name)) box.append(el("span",titleCase(name),"tag forecast"));
-    }
   }
   return box;
 }
-function mapCard(row) {
+function mapCard(row, nested=false) {
   const card = el("button",null,"map-row map-open");
   card.dataset.id = row.analysis_id;
   card.style.setProperty("--rank",colors[Math.min(9,Math.floor(row.sr??0))]);
   card.setAttribute("aria-current",String(activeId===row.analysis_id));
-  if (!grouped) card.append(cover(row.beatmap_set_id));
+  if (!nested) card.append(cover(row.beatmap_set_id));
   const text = el("span",null,"song");
-  if (!grouped) text.append(el("strong",row.title),el("small",row.artist));
+  if (!nested) text.append(el("strong",row.title),el("small",row.artist));
   const heading=el("span",null,"diff-name");
   heading.append(el("strong",row.difficulty_name),el("small"," — "+row.creator));
   text.append(heading,inlineTags(row));
@@ -358,6 +294,7 @@ function mapCard(row) {
   card.onclick=()=>selectMap(row.analysis_id,null,true);
   return card;
 }
+let tail=[];
 function renderRows(page) {
   if (!grouped) {
     for (const row of page.rows) {
@@ -375,14 +312,27 @@ function renderRows(page) {
     }
     return;
   }
-  const sets=new Map();
-  for (const row of page.rows) {
-    const id=row.beatmap_set_id ?? "map-"+row.analysis_id;
-    if (!sets.has(id)) sets.set(id,[]);
-    sets.get(id).push(row);
+  // Rebuild only the last run if it continues across a cursor boundary.
+  const runs=[];
+  let reopen=false;
+  if (tail.length && tail[0].beatmap_set_id!=null &&
+      tail[0].beatmap_set_id===page.rows[0]?.beatmap_set_id) {
+    reopen=list.lastElementChild.open ?? tail[0].analysis_id===activeId;
+    list.lastElementChild.remove();
+    runs.push(tail);
   }
-  for (const [id,rows] of sets) {
-    const first=rows[0];
+  for (const row of page.rows) {
+    const last=runs.at(-1);
+    if (row.beatmap_set_id!=null && last?.[0].beatmap_set_id===row.beatmap_set_id) last.push(row);
+    else runs.push([row]);
+  }
+  tail=runs.at(-1) || tail;
+  for (const rows of runs) {
+    const first=rows[0], id=first.beatmap_set_id;
+    if (rows.length===1) {
+      list.append(mapCard(first));
+      continue;
+    }
     const group=el("details",null,"mapset");
     group.name="selection";
     const title=el("summary");
@@ -397,7 +347,8 @@ function renderRows(page) {
     text.append(dots);
     title.append(cover(first.beatmap_set_id),text,el("span",rows.length,"count"));
     group.append(title);
-    for(const row of rows) group.append(mapCard(row));
+    for(const row of rows) group.append(mapCard(row,true));
+    if (reopen && rows===runs[0]) group.open=true;
     title.onclick=e=>{
       e.preventDefault();
       group.open=!group.open;
@@ -445,7 +396,7 @@ function renderMatrix({counts,rated_maps}) {
   const table = $("matrix");
   table.replaceChildren();
   $("scope").textContent = rated_maps
-    ? (scope==="model" ? t("Сложностей с прогнозом и SR · ") : scope==="primary" ? t("Ведущие паттерны · ") : scope==="trial" ? t("Пробные навыки · ") : t("Все вхождения · ")) + rated_maps.toLocaleString(locale) + t(". Выбери ячейку, чтобы открыть карты.")
+    ? t("Карты v3 · ") + rated_maps.toLocaleString(locale) + t(". Выбери ячейку, чтобы открыть карты.")
     : t("Пока нет карт с прогнозом и звёздами. Добавь карту или повтори импорт.");
   if (!rated_maps) return;
   const order = [...new Set([...quickTags,...Object.keys(counts)])].filter(name=>counts[name]?.some(Boolean));
@@ -484,7 +435,7 @@ async function showBrowse() {
   $("matrix").replaceChildren();
   $("scope").textContent = t("Загружаем сводку…");
   try {
-    const data = await api(scope==="model" ? "/styles" : "/styles?scope="+scope);
+    const data = await api("/styles?scope=trial");
     if (token === overviewToken) renderMatrix(data);
   } catch (error) {
     if (token === overviewToken) $("scope").textContent = t(error.message);
@@ -504,9 +455,9 @@ async function loadCatalogue(append = false, silent = false, preserve = false) {
   const token = ++catalogueToken;
   catalogueRequest?.abort();
   catalogueRequest=new AbortController();
-  const query = new URLSearchParams({newest:"true",sort:$("sort").value,group:$("group").value==="set"?"set":"map",limit:"20"});
+  const query = new URLSearchParams({newest:"true",sort:$("sort").value,group:"map",limit:"20"});
   if (!/(?:^|\s)(?:stars?|sr)(?:[<>]=?|!?=)/i.test(input.value)) query.set("min_sr","4");
-  if (scope!=="model") query.set("scope",scope);
+  query.set("scope","trial");
   for (const [k,v] of new FormData(form)) if (v.trim()) query.set(k,v);
   for (const [name, exclude] of picked) query.append("tag", (exclude ? "-" : "") + name);
   if (append && cursor) query.set("cursor",cursor);
@@ -519,7 +470,8 @@ async function loadCatalogue(append = false, silent = false, preserve = false) {
     if (silent && !canRefresh()) return;
     if (!append) {
       byStars=$("group").value==="stars";
-      grouped=query.get("group")==="set";
+      grouped=$("group").value==="set";
+      tail=[];
       list.replaceChildren();
       $("list-scroll").scrollTop=0;
       $("sync-refresh").hidden = true;
@@ -529,7 +481,7 @@ async function loadCatalogue(append = false, silent = false, preserve = false) {
     cursor = page.next_cursor;
     $("more").hidden = !cursor;
     $("catalogue-status").textContent = page.catalogue_maps
-      ? t("Карт · ")+fmt(page.catalogue_maps)+(scope==="model"?t("   /   С прогнозом · ")+fmt(page.classified_maps):" · v3")
+      ? t("Карт · ")+fmt(page.catalogue_maps)+" · v3"
       : t("По выбранным параметрам карт нет");
     $("list-summary").textContent = (grouped && page.catalogue_sets!=null?t("Мапсетов · ")+fmt(page.catalogue_sets):"");
     if (!append && !preserve) {
@@ -602,13 +554,6 @@ function renderDetail(detail) {
   const skills=$("skills");
   skills.replaceChildren();
   if (detail.weighted_tags?.length) skills.append(weightedTags(detail.weighted_tags));
-  if (scope==="model") {
-    const measured=new Set(detail.weighted_tags?.map(t=>t.tag));
-    const remaining=detail.predictions?.filter(name=>!measured.has(name));
-    if (remaining?.length) {
-      skills.append(el("div",t("Прогноз Scoutsu"),"sub-label"),tags(remaining,true));
-    }
-  }
   if (!skills.childElementCount && !(sr!=null && sr<4)) skills.append(el("span",t("Теги не определены"),"muted"));
   $("open-osu").hidden=!id;
   if (id) $("open-osu").href="https://osu.ppy.sh/beatmaps/"+id;
@@ -635,7 +580,7 @@ async function selectMap(id, file = null, manual=false) {
   $("card-status").textContent=t("Загружаем карту…");
   $("preview-status").textContent=t("Готовим просмотр…");
   try {
-    const detail=await api("/analyses/"+id+(scope==="trial" ? "?scope=trial" : ""));
+    const detail=await api("/analyses/"+id+"?scope=trial");
     if (token!==selectionToken) return;
     selected=detail;
     renderDetail(detail);
@@ -770,7 +715,7 @@ async function checkSync() {
     } else if ($("matrix").parentElement.scrollTop === 0 &&
                !$("matrix").contains(document.activeElement)) {
       const token = ++overviewToken;
-      const data = await api(scope==="model" ? "/styles" : "/styles?scope="+scope);
+      const data = await api("/styles?scope=trial");
       if (token === overviewToken && !$("browse").hidden && canRefresh() &&
           !$("matrix").contains(document.activeElement) && !$("matrix").parentElement.scrollTop) {
         renderMatrix(data);

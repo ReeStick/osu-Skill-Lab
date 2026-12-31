@@ -42,15 +42,9 @@
   <div id="maps">
   <form id="filters">
     <div class="intro"><h1>Каталог карт</h1><span>osu!standard · NoMod</span>
-      <select id="tag-scope" aria-label="Поиск по тегам">
-        <option value="model">Все карты · Scoutsu</option>
-        <option value="primary">v3 · Ведущие паттерны</option>
-        <option value="any">v3 · Все вхождения</option>
-        <option value="trial">v3 · Пробные навыки</option>
-      </select>
+      <span>v3</span>
     </div>
-    <p id="trial-help" class="muted" hidden>Только пересчитанные карты. Поиск включает ведущие и вторичные теги. Consistency показывает долю ровных участков, остальные проценты — долю нагрузки. Anti Aim отмечает неудобные движения вне Alternate.</p>
-    <p id="weighted-help" class="muted" hidden>Только карты с расчётом v3. Яркие теги — ведущие, приглушённые — дополнительные. Проценты показывают долю нагрузки Aim и Speed.</p>
+    <p id="trial-help" class="muted">Только пересчитанные карты. Поиск включает ведущие и вторичные теги. Consistency показывает долю ровных участков, остальные проценты — долю нагрузки. Anti Aim отмечает неудобные движения вне Alternate.</p>
     <div class="query-line">
       <div class="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
@@ -65,9 +59,9 @@
       <button type="reset">Сбросить</button>
     </div>
     <div id="help" hidden>
-      <p>Пример <code>stars&gt;=7 ar&lt;10 tag="spaced streams" -tag=tech</code>. Доступны stars, sr, ar, od, cs, hp, bpm (максимум) и length (секунды между первой и последней нотой).</p>
-      <p>Все условия действуют вместе. Jumps, Streams и Bursts включают подтипы. Для исключения тега нажми на его название в фильтре.</p>
-      <p>Под названием мапсета — ведущие теги всех его сложностей, включая скрытые фильтром. Цветом отмечены лидеры v3. Прогнозы Scoutsu показаны без цвета. Ниже 4★ видны только Slider Tech и Reading при наличии оценки.</p>
+      <p>В мапсет объединяются только соседние сложности. Под названием показаны ведущие теги всех сложностей мапсета.</p>
+      <p>Пример <code>stars&gt;=7 ar&lt;10 tag="anti aim" -tag=tech</code>. Доступны stars, sr, ar, od, cs, hp, bpm (максимум) и length (секунды между первой и последней нотой).</p>
+      <p>Все условия действуют вместе. Для исключения тега нажми на его название в фильтре.</p>
     </div>
     <div class="style-row">
       <strong>Стиль</strong><div id="quick"></div>

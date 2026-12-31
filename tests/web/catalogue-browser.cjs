@@ -38,6 +38,13 @@ function handler(req,res) {
     return json(res,{rated_maps:1,counts:{jumps}});
   }
   if (url.pathname==="/lab/api/catalogue") {
+    assert.equal(url.searchParams.get("scope"),"trial");
+    assert.equal(url.searchParams.get("group"),"map");
+    if (url.searchParams.get("q")==="runs") {
+      const second=url.searchParams.has("cursor");
+      const rows=(second?[456,789,456]:[456]).map((beatmap_set_id,i)=>({...row,beatmap_set_id,analysis_id:second?i+2:1}));
+      return json(res,{rows,catalogue_maps:4,set_leaders:{456:["jumps"]},next_cursor:second?null:"next"});
+    }
     const rows = url.searchParams.getAll("tag").some(tag=>tag.startsWith("-")) ? [] : [row];
     return json(res,{rows,catalogue_sets:rows.length,set_leaders:{456:["jumps"]},catalogue_maps:rows.length,classified_maps:rows.length,available_tags:["aim","jumps","streams"],next_cursor:null});
   }
@@ -105,23 +112,22 @@ async function main(){
       await page.getByRole("button",{name:"Jumps · 5★ · 1"}).click();
       assert.equal(await page.inputValue("#query"),"stars>=5 stars<6");
       assert.equal(await page.locator("#quick [data-tag=jumps]").getAttribute("aria-pressed"),"true");
-      await page.locator(".mapset summary .primary").waitFor();
-      assert.equal(await page.locator(".mapset summary .tag").count(),1);
-      assert.equal(await page.locator(".map-row .forecast").count(),row.predictions.length);
+      await page.locator("#map-list > .map-row").waitFor();
+      assert.equal(await page.locator(".mapset, .forecast").count(),0);
       assert.equal(await page.locator(".map-row .secondary").innerText(),"Streams");
       assert.equal(await page.locator(".map-row .primary").innerText(),"Jumps");
       assert.equal(await page.locator(".map-row .present").count(),0);
       assert(await page.locator("#library").evaluate(e=>e.getBoundingClientRect().left>document.querySelector("#player").getBoundingClientRect().left));
-      await page.locator("#skills").getByRole("button",{name:"Large Jumps",exact:true}).click();
+      await page.locator("#skills").locator(".secondary").click();
       assert.equal(await page.locator("#picked .chip").count(),2);
-      const removed=page.waitForResponse(r=>r.url().includes("/api/catalogue?")&&!r.url().includes("large+jumps"));
-      await page.getByRole("button",{name:"Убрать large jumps"}).click();
+      const removed=page.waitForResponse(r=>r.url().includes("/api/catalogue?")&&!r.url().includes("streams"));
+      await page.getByRole("button",{name:"Убрать streams"}).click();
       await removed;
     }
     await page.locator(".map-open").first().click();
     await page.locator("#map-detail").waitFor();
     if (!live) {
-      await page.locator("#skills").getByRole("button",{name:"Large Jumps",exact:true}).waitFor();
+      await page.locator("#skills").locator(".secondary").waitFor();
       await page.locator("#preview-mode").waitFor();
       if(process.env.OSU_LAB_SMOKE_SCREENSHOT) await page.screenshot({path:process.env.OSU_LAB_SMOKE_SCREENSHOT,fullPage:true});
       revision=2;
@@ -171,14 +177,8 @@ async function main(){
       assert.equal(await page.inputValue("#volume"),"0.6");
       await page.setViewportSize({width:1366,height:768});
       assert(await page.locator("#player").isVisible());
-      await page.selectOption("#tag-scope","primary");
-      await page.locator("#weighted-help").waitFor();
-      await page.locator(".map-row .tag.primary").waitFor();
-      assert.equal(await page.locator(".map-row .tag.present").count(),0);
-      await page.click(".map-open");
-      await page.locator("#skills .tag.present").click();
-      assert.equal(await page.inputValue("#tag-scope"),"any");
-      await page.locator(".map-row .tag.present").waitFor();
+      assert.equal(await page.locator("#skills .sub-label, #tag-scope").count(),0);
+      await page.locator("#skills .secondary").click();
       assert(previews>=2);
       const downloaded=previews;
       await page.locator("#picked button").first().click();
@@ -189,6 +189,12 @@ async function main(){
       await page.selectOption("#group","stars");
       await page.locator(".star-heading").waitFor();
       assert.equal(await page.locator(".star-heading .tag").count(),0);
+      await page.selectOption("#group","set");
+      await page.fill("#query","runs");
+      await page.click("#more");
+      await page.locator(".mapset summary .primary").waitFor();
+      assert.deepEqual(await page.locator("#map-list > *").evaluateAll(nodes=>nodes.map(n=>n.tagName)),["DETAILS","BUTTON","BUTTON"]);
+      assert.deepEqual(await page.locator(".map-row").evaluateAll(nodes=>nodes.map(n=>n.dataset.id)),["1","2","3","4"]);
       await page.click("#language");
       await page.locator("html[lang=en] .map-open").waitFor();
       assert.equal(await page.inputValue('[aria-label="Minimum SR"]'),"4");

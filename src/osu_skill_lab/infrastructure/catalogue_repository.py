@@ -551,7 +551,7 @@ async def catalogue(session: AsyncSession, filters: CatalogueFilters) -> Catalog
         set_leaders=await set_leaders(
             session, {row.beatmap_set_id for row in rows if row.beatmap_set_id}, trial
         )
-        if grouped
+        if grouped or trial
         else {},
     )
 
