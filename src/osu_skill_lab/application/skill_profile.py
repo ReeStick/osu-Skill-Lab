@@ -3,7 +3,14 @@
 from dataclasses import asdict
 from pathlib import Path
 
-from osu_skill_lab.analysis import skill_candidates, skill_trial, tech, tech_macro, visual_context
+from osu_skill_lab.analysis import (
+    skill_candidates,
+    skill_demands,
+    skill_trial,
+    tech,
+    tech_macro,
+    visual_context,
+)
 from osu_skill_lab.analysis import skill_profile as sp
 from osu_skill_lab.analysis.difficulty import canonical_sha256
 from osu_skill_lab.analysis.gameplay import measure_gameplay
@@ -28,6 +35,7 @@ def trial_model_id() -> str:
             profile=sp.VERSION,
             candidates=skill_candidates.VERSION,
             trial=skill_trial.VERSION,
+            demands=skill_demands.VERSION,
             tags=skill_trial.TAGS,
             tech=tech.VERSION,
             macro=tech_macro.VERSION,
@@ -35,6 +43,11 @@ def trial_model_id() -> str:
             visual=visual_context.VERSION,
         )
     ).hex()
+
+
+def trial_leaders_id() -> str:
+    """Matching primary-only projection, in the same transaction as the full one."""
+    return canonical_sha256(dict(trial=trial_model_id(), role="primary")).hex()
 
 
 def inspect_skills(
@@ -77,6 +90,7 @@ def inspect_skills(
         )
         macro = tech_macro.compare_tech(gameplay, geom, profile).macro_tech
         config.update(
+            trial_model_id=trial_model_id(),
             candidates=skill_candidates.VERSION,
             macro=macro.configuration,
             visual=visual.algorithm_version,
@@ -126,21 +140,34 @@ def inspect_skills(
             "difficulty_share": macro.difficulty_share,
             "windows": macro.matching_windows,
         }
-        compact = skill_candidates.measure(
-            beatmap, gameplay, geom, paths, visual.heads, profile, compact=True
+        compact = skill_demands.measure(
+            gameplay,
+            visual.heads,
+            beatmap.difficulty.circle_size,
+            times,
+            profile,
+            geom,
+            beatmap.timing_points,
         )
         scores = {f.tag: f.difficulty_share for f in families}
-        scores.update({m.tag: m.difficulty_share for m in compact})
+        eligible = set(scores) | {m.tag for m in compact if m.eligible}
+        scores.update({m.tag: m.share for m in compact})
         if macro.is_candidate:
             scores["tech"] = macro.difficulty_share
+            eligible.add("tech")
         steady = skill_trial.consistency(times, profile)
+        patterns = skill_trial.repetition(gameplay.transitions)
         if steady and steady.qualifies:
             scores["consistency"] = steady.steady_fraction
+            if patterns.qualifies:
+                eligible.add("consistency")
         result["trial"] = dict(
             model_id=trial_model_id(),
             version=skill_trial.VERSION,
-            roles=skill_trial.trial_roles(scores),
+            roles=skill_trial.trial_roles(scores, eligible),
+            eligible=sorted(eligible),
             scores=scores,
+            repetition=asdict(patterns),
             consistency=asdict(steady) if steady else None,
             evidence=[asdict(m) for m in compact],
         )
